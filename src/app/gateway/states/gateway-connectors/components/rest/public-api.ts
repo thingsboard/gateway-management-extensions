@@ -21,3 +21,4 @@ export * from './mapping-table/rest-mapping-table.component';
 export * from './mapping-dialog/rest-mapping-dialog.component';
 export * from './response-config/rest-response-config.component';
 export * from './server-config/rest-server-config.component';
+export * from './request-security-config/rest-request-security-config.component';

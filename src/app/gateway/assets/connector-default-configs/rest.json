@@ -1,314 +1,106 @@
 {
-  "3.7.2": {
-    "server": {
-      "host": "127.0.0.1",
-      "port": "5000",
-      "SSL": false,
-      "security": {
-        "cert": "~/ssl/cert.pem",
-        "key": "~/ssl/key.pem"
-      }
-    },
-    "mapping": [
-      {
-        "endpoint": "/my_devices",
-        "HTTPMethods": [
-          "POST"
-        ],
-        "security": {
-          "type": "anonymous"
-        },
-        "converter": {
-          "type": "json",
-          "deviceInfo": {
-            "deviceNameExpressionSource": "request",
-            "deviceNameExpression": "${sensorName}",
-            "deviceProfileExpressionSource": "request",
-            "deviceProfileExpression": "${sensorType}"
-          },
-          "attributes": [
-            {
-              "type": "string",
-              "key": "model",
-              "value": "${sensorModel}"
-            },
-            {
-              "type": "string",
-              "key": "certificateNumber",
-              "value": "${certificateNumber}"
-            }
-          ],
-          "timeseries": [
-            {
-              "type": "double",
-              "key": "temperature",
-              "value": "${temp}"
-            },
-            {
-              "type": "double",
-              "key": "humidity",
-              "value": "${hum}"
-            }
-          ]
-        }
-      },
-      {
-        "endpoint": "/anon1",
-        "HTTPMethods": [
-          "GET",
-          "POST"
-        ],
-        "security": {
-          "type": "anonymous"
-        },
-        "converter": {
-          "type": "json",
-          "deviceInfo": {
-            "deviceNameExpressionSource": "constant",
-            "deviceNameExpression": "Device 2",
-            "deviceProfileExpressionSource": "constant",
-            "deviceProfileExpression": "default"
-          },
-          "attributes": [
-            {
-              "type": "string",
-              "key": "model",
-              "value": "Model2"
-            }
-          ],
-          "timeseries": [
-            {
-              "type": "double",
-              "key": "temperature",
-              "value": "${temp}"
-            },
-            {
-              "type": "double",
-              "key": "humidity",
-              "value": "${hum}"
-            }
-          ]
-        }
-      },
-      {
-        "endpoint": "/anon2",
-        "HTTPMethods": [
-          "POST"
-        ],
-        "security": {
-          "type": "anonymous"
-        },
-        "converter": {
-          "type": "custom",
-          "deviceInfo": {
-            "deviceNameExpressionSource": "constant",
-            "deviceNameExpression": "SuperAnonDevice",
-            "deviceProfileExpressionSource": "constant",
-            "deviceProfileExpression": "default"
-          },
-          "extension": "CustomRestUplinkConverter",
-          "extensionConfig": {
-            "key": "Totaliser",
-            "datatype": "float",
-            "fromByte": 0,
-            "toByte": 4,
-            "byteorder": "big",
-            "signed": true,
-            "multiplier": 1
-          }
-        }
-      }
-    ],
-    "requestsMapping": {
-      "attributeRequests": [
-        {
-          "endpoint": "/sharedAttributes",
-          "type": "shared",
-          "HTTPMethods": [
-            "POST"
-          ],
-          "security": {
-            "type": "anonymous"
-          },
-          "timeout": 10.0,
-          "deviceNameExpression": "${deviceName}",
-          "attributeNameExpression": "${attribute}${attribute1}"
-        }
-      ],
-      "attributeUpdates": [
-        {
-          "HTTPMethod": "POST",
-          "SSLVerify": false,
-          "httpHeaders": {
-            "CONTENT-TYPE": "application/json"
-          },
-          "security": {
-            "type": "anonymous"
-          },
-          "timeout": 0.5,
-          "tries": 3,
-          "allowRedirects": true,
-          "deviceNameFilter": "SN.*",
-          "attributeFilter": ".*",
-          "requestUrlExpression": "http://127.0.0.1:5001/",
-          "valueExpression": "{\"deviceName\":\"${deviceName}\",\"${attributeKey}\":\"${attributeValue}\"}"
-        }
-      ],
-      "serverSideRpc": [
-        {
-          "deviceNameFilter": ".*",
-          "methodFilter": "echo",
-          "requestUrlExpression": "http://127.0.0.1:5001/${deviceName}",
-          "responseTimeout": 1,
-          "HTTPMethod": "GET",
-          "valueExpression": "${params}",
-          "timeout": 10.0,
-          "tries": 3,
-          "httpHeaders": {
-            "Content-Type": "application/json"
-          },
-          "security": {
-            "type": "anonymous"
-          }
-        },
-        {
-          "deviceNameFilter": "SN.*",
-          "methodFilter": "post_attributes",
-          "requestUrlExpression": "http://127.0.0.1:5000/my_devices",
-          "responseTimeout": 1,
-          "HTTPMethod": "POST",
-          "valueExpression": "{\"sensorName\":\"${deviceName}\", \"sensorModel\":\"${params.sensorModel}\", \"certificateNumber\":\"${params.certificateNumber}\", \"temp\":\"${params.temp}\", \"hum\":\"${params.hum}\"}",
-          "timeout": 10.0,
-          "tries": 3,
-          "httpHeaders": {
-            "Content-Type": "application/json"
-          },
-          "security": {
-            "type": "anonymous"
-          }
-        },
-        {
-          "deviceNameFilter": ".*",
-          "methodFilter": "no-reply",
-          "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
-          "HTTPMethod": "POST",
-          "valueExpression": "${params}",
-          "httpHeaders": {
-            "Content-Type": "application/json"
-          },
-          "security": {
-            "type": "anonymous"
-          }
-        }
-      ]
-    }
-  },
-  "legacy": {
+  "server": {
     "host": "127.0.0.1",
     "port": "5000",
     "SSL": false,
     "security": {
       "cert": "~/ssl/cert.pem",
       "key": "~/ssl/key.pem"
-    },
-    "mapping": [
-      {
-        "endpoint": "/my_devices",
-        "HTTPMethods": [
-          "POST"
-        ],
-        "security": {
-          "type": "anonymous"
-        },
-        "converter": {
-          "type": "json",
+    }
+  },
+  "mapping": [
+    {
+      "endpoint": "/my_devices",
+      "HTTPMethods": [
+        "POST"
+      ],
+
+      "response": {
+          "responseExpected": false,
+          "timeout": 120
+      },
+      "security": {
+        "type": "anonymous"
+      },
+      "converter": {
+        "type": "json",
+        "deviceInfo": {
+          "deviceNameExpressionSource": "request",
           "deviceNameExpression": "${sensorName}",
-          "deviceTypeExpression": "${sensorType}",
-          "attributes": [
-            {
-              "type": "string",
-              "key": "model",
-              "value": "${sensorModel}"
-            },
-            {
-              "type": "string",
-              "key": "certificateNumber",
-              "value": "${certificateNumber}"
-            }
-          ],
-          "timeseries": [
-            {
-              "type": "double",
-              "key": "temperature",
-              "value": "${temp}"
-            },
-            {
-              "type": "double",
-              "key": "humidity",
-              "value": "${hum}"
-            }
-          ]
-        }
-      },
-      {
-        "endpoint": "/anon1",
-        "HTTPMethods": [
-          "GET",
-          "POST"
-        ],
-        "security": {
-          "type": "anonymous"
+          "deviceProfileExpressionSource": "request",
+          "deviceProfileExpression": "${sensorType}"
         },
-        "converter": {
-          "type": "json",
-          "deviceNameExpression": "Device 2",
-          "deviceTypeExpression": "default",
-          "attributes": [
-            {
-              "type": "string",
-              "key": "model",
-              "value": "Model2"
-            }
-          ],
-          "timeseries": [
-            {
-              "type": "double",
-              "key": "temperature",
-              "value": "${temp}"
-            },
-            {
-              "type": "double",
-              "key": "humidity",
-              "value": "${hum}"
-            }
-          ]
-        }
-      },
-      {
-        "endpoint": "/anon2",
-        "HTTPMethods": [
-          "POST"
-        ],
-        "security": {
-          "type": "anonymous"
-        },
-        "converter": {
-          "type": "custom",
-          "deviceNameExpression": "SuperAnonDevice",
-          "deviceTypeExpression": "default",
-          "extension": "CustomRestUplinkConverter",
-          "extension-config": {
-            "key": "Totaliser",
-            "datatype": "float",
-            "fromByte": 0,
-            "toByte": 4,
-            "byteorder": "big",
-            "signed": true,
-            "multiplier": 1
+        "attributes": [
+          {
+            "type": "string",
+            "key": "model",
+            "value": "${sensorModel}"
+          },
+          {
+            "type": "string",
+            "key": "certificateNumber",
+            "value": "${certificateNumber}"
           }
-        }
+        ],
+        "timeseries": [
+          {
+            "type": "double",
+            "key": "temperature",
+            "value": "${temp}"
+          },
+          {
+            "type": "double",
+            "key": "humidity",
+            "value": "${hum}"
+          }
+        ]
       }
-    ],
+    },
+    {
+      "endpoint": "/anon1",
+      "HTTPMethods": [
+        "GET",
+        "POST"
+      ],
+
+      "response": {
+          "responseExpected": false,
+          "timeout": 120
+      },
+      "security": {
+        "type": "anonymous"
+      },
+      "converter": {
+        "type": "json",
+        "deviceInfo": {
+          "deviceNameExpressionSource": "constant",
+          "deviceNameExpression": "Device 2",
+          "deviceProfileExpressionSource": "constant",
+          "deviceProfileExpression": "default"
+        },
+        "attributes": [
+          {
+            "type": "string",
+            "key": "model",
+            "value": "Model2"
+          }
+        ],
+        "timeseries": [
+          {
+            "type": "double",
+            "key": "temperature",
+            "value": "${temp}"
+          },
+          {
+            "type": "double",
+            "key": "humidity",
+            "value": "${hum}"
+          }
+        ]
+      }
+    }
+  ],
+  "requestsMapping": {
     "attributeRequests": [
       {
         "endpoint": "/sharedAttributes",
@@ -316,10 +108,11 @@
         "HTTPMethods": [
           "POST"
         ],
+
         "security": {
           "type": "anonymous"
         },
-        "timeout": 10.0,
+        "timeout": 10,
         "deviceNameExpression": "${deviceName}",
         "attributeNameExpression": "${attribute}${attribute1}"
       }
@@ -329,17 +122,62 @@
         "HTTPMethod": "POST",
         "SSLVerify": false,
         "httpHeaders": {
-          "CONTENT-TYPE": "application/json"
+          "Content-Type": "application/json"
         },
+
+
         "security": {
           "type": "anonymous"
         },
         "timeout": 0.5,
-        "tries": 3,
         "allowRedirects": true,
         "deviceNameFilter": "SN.*",
         "attributeFilter": ".*",
         "requestUrlExpression": "http://127.0.0.1:5001/",
+        "valueExpression": "{\"deviceName\":\"${deviceName}\",\"${attributeKey}\":\"${attributeValue}\"}"
+      },
+      {
+        "HTTPMethod": "POST",
+        "SSLVerify": false,
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        },
+        "security": {
+          "type": "cert",
+          "cert": "/thingsboard_gateway/config/cert.pem",
+          "key": "/thingsboard_gateway/config/key.pem"
+        },
+        "timeout": 0.5,
+        "allowRedirects": true,
+        "deviceNameFilter": "CERT.*",
+        "attributeFilter": ".*",
+        "requestUrlExpression": "https://127.0.0.1:5002/",
+        "valueExpression": "{\"deviceName\":\"${deviceName}\",\"${attributeKey}\":\"${attributeValue}\"}"
+      },
+      {
+        "HTTPMethod": "POST",
+        "SSLVerify": false,
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        },
+        "security": {
+          "type": "oauth2",
+          "tokenUrl": "http://127.0.0.1:5003/oauth2/token",
+          "clientId": "client_id",
+          "clientSecret": "client_secret",
+          "scope": "read write",
+          "clientAuthentication": "header",
+          "tokenPrefix": "Bearer",
+          "tokenRefreshRatio": 0.75,
+          "tokenRequestTimeout": 10,
+          "tokenRetryDelay": 10,
+          "defaultExpiresIn": 3600
+        },
+        "timeout": 0.5,
+        "allowRedirects": true,
+        "deviceNameFilter": "OAUTH2.*",
+        "attributeFilter": ".*",
+        "requestUrlExpression": "http://127.0.0.1:5003/",
         "valueExpression": "{\"deviceName\":\"${deviceName}\",\"${attributeKey}\":\"${attributeValue}\"}"
       }
     ],
@@ -351,8 +189,7 @@
         "responseTimeout": 1,
         "HTTPMethod": "GET",
         "valueExpression": "${params}",
-        "timeout": 10.0,
-        "tries": 3,
+        "timeout": 10,
         "httpHeaders": {
           "Content-Type": "application/json"
         },
@@ -366,9 +203,8 @@
         "requestUrlExpression": "http://127.0.0.1:5000/my_devices",
         "responseTimeout": 1,
         "HTTPMethod": "POST",
-        "valueExpression": "{\"sensorName\":\"${deviceName}\", \"sensorModel\":\"${params.sensorModel}\", \"certificateNumber\":\"${params.certificateNumber}\", \"temp\":\"${params.temp}\", \"hum\":\"${params.hum}\"}",
-        "timeout": 10.0,
-        "tries": 3,
+        "valueExpression": "{\"sensorName\":\"${deviceName}\", \"sensorType\":\"${params.sensorType}\", \"sensorModel\":\"${params.sensorModel}\", \"certificateNumber\":\"${params.certificateNumber}\", \"temp\":\"${params.temp}\", \"hum\":\"${params.hum}\"}",
+        "timeout": 10,
         "httpHeaders": {
           "Content-Type": "application/json"
         },
@@ -379,7 +215,7 @@
       {
         "deviceNameFilter": ".*",
         "methodFilter": "no-reply",
-        "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
+        "requestUrlExpression": "http://127.0.0.1:5001/${deviceName}/request/${methodName}/${restId}",
         "HTTPMethod": "POST",
         "valueExpression": "${params}",
         "httpHeaders": {

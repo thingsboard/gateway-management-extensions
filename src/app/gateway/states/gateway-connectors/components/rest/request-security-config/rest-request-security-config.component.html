@@ -1,0 +1,194 @@
+<!--
+  Copyright © 2016-2025 The Thingsboard Authors
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<div class="tb-form-row space-between same-padding tb-flex column" [formGroup]="securityFormGroup">
+  <div class="tb-flex row space-between align-center no-gap fill-width">
+    <div class="fixed-title-width tb-required" translate>gateway.security</div>
+    <tb-toggle-select formControlName="type" appearance="fill">
+      @for (securityType of securityTypes(); track securityType) {
+        <tb-toggle-option [value]="securityType">
+          {{ SecurityTypeTranslationsMap.get(securityType) | translate }}
+        </tb-toggle-option>
+      }
+    </tb-toggle-select>
+  </div>
+  @switch (type) {
+    @case (SecurityType.BASIC) {
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width tb-required" translate>gateway.username</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput name="value" formControlName="username" placeholder="{{ 'gateway.set' | translate }}"/>
+          @if (securityFormGroup.get('username').hasError('required') && securityFormGroup.get('username').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.username-required' | translate"/>
+          }
+        </mat-form-field>
+      </div>
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width" translate>gateway.password</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput type="password" name="value" formControlName="password" placeholder="{{ 'gateway.set' | translate }}"/>
+          <div class="tb-flex no-gap align-center fill-height" matSuffix>
+            <tb-toggle-password class="tb-flex align-center fill-height"></tb-toggle-password>
+          </div>
+        </mat-form-field>
+      </div>
+    }
+    @case (SecurityType.OAUTH2) {
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width tb-required" translate>gateway.rest.oauth2.token-url</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput name="value" formControlName="tokenUrl" placeholder="{{ 'gateway.set' | translate }}"/>
+          @if (securityFormGroup.get('tokenUrl').hasError('required') && securityFormGroup.get('tokenUrl').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.token-url-required' | translate"/>
+          } @else if (securityFormGroup.get('tokenUrl').hasError('pattern') && securityFormGroup.get('tokenUrl').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.token-url-pattern' | translate"/>
+          }
+        </mat-form-field>
+      </div>
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width tb-required" translate>gateway.rest.oauth2.client-id</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput name="value" formControlName="clientId" placeholder="{{ 'gateway.set' | translate }}"/>
+          @if (securityFormGroup.get('clientId').hasError('required') && securityFormGroup.get('clientId').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.client-id-required' | translate"/>
+          } @else if (securityFormGroup.get('clientId').hasError('pattern') && securityFormGroup.get('clientId').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.client-id-pattern' | translate"/>
+          }
+        </mat-form-field>
+      </div>
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width tb-required" translate>gateway.rest.oauth2.client-secret</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput type="password" name="value" formControlName="clientSecret" placeholder="{{ 'gateway.set' | translate }}"/>
+          <div class="tb-flex no-gap align-center fill-height" matSuffix>
+            @if (securityFormGroup.get('clientSecret').hasError('required') && securityFormGroup.get('clientSecret').touched) {
+              <tb-error-icon [tooltipText]="'gateway.hints.rest.oauth2.client-secret-required' | translate"/>
+            }
+            <tb-toggle-password class="tb-flex align-center fill-height"></tb-toggle-password>
+          </div>
+        </mat-form-field>
+      </div>
+      <mat-expansion-panel class="tb-settings fill-width" [expanded]="tokenSettingsExpanded">
+        <mat-expansion-panel-header>
+          <mat-panel-title>
+            <div class="tb-form-panel-title" translate>gateway.rest.oauth2.token-settings</div>
+          </mat-panel-title>
+          <mat-panel-description class="justify-end">
+            <div class="tb-form-hint" translate>gateway.rest.oauth2.token-settings-hint</div>
+          </mat-panel-description>
+        </mat-expansion-panel-header>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.scope' | translate }}" translate>gateway.rest.oauth2.scope</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <input matInput name="value" formControlName="scope" placeholder="{{ 'gateway.rest.oauth2.scope-placeholder' | translate }}"/>
+            @if (securityFormGroup.get('scope').hasError('pattern') && securityFormGroup.get('scope').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.scope-pattern' | translate"/>
+            }
+          </mat-form-field>
+        </div>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.client-authentication' | translate }}" translate>gateway.rest.oauth2.client-authentication</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <mat-select formControlName="clientAuthentication">
+              @for (clientAuthentication of clientAuthenticationTypes; track clientAuthentication) {
+                <mat-option [value]="clientAuthentication">{{ ClientAuthenticationTranslationsMap.get(clientAuthentication) | translate }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.token-prefix' | translate }}" translate>gateway.rest.oauth2.token-prefix</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <input matInput name="value" formControlName="tokenPrefix" placeholder="{{ 'gateway.set' | translate }}"/>
+            @if (securityFormGroup.get('tokenPrefix').hasError('pattern') && securityFormGroup.get('tokenPrefix').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.token-prefix-pattern' | translate"/>
+            }
+          </mat-form-field>
+        </div>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.token-refresh-ratio' | translate }}" translate>gateway.rest.oauth2.token-refresh-ratio</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <input matInput type="number" min="0" max="1" step="0.05" name="value" formControlName="tokenRefreshRatio" placeholder="{{ 'gateway.set' | translate }}"/>
+            @if (securityFormGroup.get('tokenRefreshRatio').hasError('range') && securityFormGroup.get('tokenRefreshRatio').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.token-refresh-ratio-range' | translate"/>
+            }
+          </mat-form-field>
+        </div>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.token-request-timeout' | translate }}" translate>gateway.rest.oauth2.token-request-timeout</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <input matInput type="number" min="0" name="value" formControlName="tokenRequestTimeout" placeholder="{{ 'gateway.set' | translate }}"/>
+            @if (securityFormGroup.get('tokenRequestTimeout').hasError('min') && securityFormGroup.get('tokenRequestTimeout').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.positive-number' | translate"/>
+            } @else if (securityFormGroup.get('tokenRequestTimeout').hasError('pattern') && securityFormGroup.get('tokenRequestTimeout').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.timeout-pattern' | translate"/>
+            } @else {
+              <span translate class="block pr-2" matSuffix>gateway.suffix.s</span>
+            }
+          </mat-form-field>
+        </div>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.token-retry-delay' | translate }}" translate>gateway.rest.oauth2.token-retry-delay</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <input matInput type="number" min="0" name="value" formControlName="tokenRetryDelay" placeholder="{{ 'gateway.set' | translate }}"/>
+            @if (securityFormGroup.get('tokenRetryDelay').hasError('min') && securityFormGroup.get('tokenRetryDelay').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.positive-number' | translate"/>
+            } @else if (securityFormGroup.get('tokenRetryDelay').hasError('pattern') && securityFormGroup.get('tokenRetryDelay').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.timeout-pattern' | translate"/>
+            } @else {
+              <span translate class="block pr-2" matSuffix>gateway.suffix.s</span>
+            }
+          </mat-form-field>
+        </div>
+        <div class="tb-form-row space-between tb-flex fill-width">
+          <div class="fixed-title-width" tb-hint-tooltip-icon="{{ 'gateway.hints.rest.oauth2.default-expires-in' | translate }}" translate>gateway.rest.oauth2.default-expires-in</div>
+          <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+            <input matInput type="number" min="0" name="value" formControlName="defaultExpiresIn" placeholder="{{ 'gateway.set' | translate }}"/>
+            @if (securityFormGroup.get('defaultExpiresIn').hasError('min') && securityFormGroup.get('defaultExpiresIn').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.oauth2.positive-number' | translate"/>
+            } @else if (securityFormGroup.get('defaultExpiresIn').hasError('pattern') && securityFormGroup.get('defaultExpiresIn').touched) {
+              <tb-error-icon matSuffix [tooltipText]="'gateway.hints.timeout-pattern' | translate"/>
+            } @else {
+              <span translate class="block pr-2" matSuffix>gateway.suffix.s</span>
+            }
+          </mat-form-field>
+        </div>
+      </mat-expansion-panel>
+    }
+    @case (SecurityType.CERT) {
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width tb-required" tbTruncateWithTooltip>{{ 'gateway.rest.security-cert.cert-path' | translate }}</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput name="value" formControlName="cert" placeholder="{{ 'gateway.set' | translate }}"/>
+          @if (securityFormGroup.get('cert').hasError('required') && securityFormGroup.get('cert').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.security-cert.cert-required' | translate"/>
+          } @else if (securityFormGroup.get('cert').hasError('pattern') && securityFormGroup.get('cert').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.security-cert.cert-pattern' | translate"/>
+          }
+        </mat-form-field>
+      </div>
+      <div class="tb-form-row space-between tb-flex fill-width">
+        <div class="fixed-title-width" tbTruncateWithTooltip>{{ 'gateway.rest.security-cert.key-path' | translate }}</div>
+        <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
+          <input matInput name="value" formControlName="key" placeholder="{{ 'gateway.set' | translate }}"/>
+          @if (securityFormGroup.get('key').hasError('pattern') && securityFormGroup.get('key').touched) {
+            <tb-error-icon matSuffix [tooltipText]="'gateway.hints.rest.security-cert.key-pattern' | translate"/>
+          }
+        </mat-form-field>
+      </div>
+      <div class="tb-form-hint tb-primary-fill fill-width" translate>gateway.hints.rest.security-cert.hint</div>
+    }
+  }
+</div>

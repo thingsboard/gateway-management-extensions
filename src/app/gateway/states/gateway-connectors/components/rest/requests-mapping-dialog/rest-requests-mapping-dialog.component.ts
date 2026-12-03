@@ -31,7 +31,7 @@ import { MatButton } from '@angular/material/button';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 
-import { AppState, deleteNullProperties } from '@core/public-api';
+import { AppState, deleteNullProperties, isDefinedAndNotNull } from '@core/public-api';
 import { DialogComponent, helpBaseUrl, SharedModule } from '@shared/public-api';
 import { TbPopoverService } from '@shared/components/popover.service';
 
@@ -43,17 +43,19 @@ import {
   numberInputPattern,
 } from '../../../../../shared/public-api';
 import {
+  ConnectorSecurity,
   RestMappingInfo,
   RestRequestMappingData,
   RestRequestMappingValue,
+  RestRequestSecurity,
+  RestRequestSecurityType,
+  RestRequestSecurityTypesByRequestType,
   RestRequestsScopeType,
   RestRequestType,
   RestRequestTypeFieldsMap,
   RestRequestTypesTranslationsMap,
-  SecurityMode,
-  SecurityType,
 } from '../../../models/public-api';
-import { SecurityConfigComponent } from '../../security-config/security-config.component';
+import { RestRequestSecurityConfigComponent } from '../request-security-config/rest-request-security-config.component';
 import { RestHttpHeadersPanelComponent } from '../http-headers-panel/rest-http-headers-panel.component';
 import { distinctUntilChanged } from 'rxjs/operators';
 
@@ -66,7 +68,7 @@ import { distinctUntilChanged } from 'rxjs/operators';
     CommonModule,
     SharedModule,
     EllipsisChipListDirective,
-    SecurityConfigComponent,
+    RestRequestSecurityConfigComponent,
     ErrorTooltipIconComponent,
   ],
   styles: [`
@@ -84,7 +86,6 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
   readonly httpMethods = Object.values(HTTPMethods) as HTTPMethods[];
   readonly helpLink = `${helpBaseUrl}/docs/iot-gateway/config/rest/#attribute-request-section`;
   readonly RestRequestTypesTranslationsMap = RestRequestTypesTranslationsMap;
-  readonly SecurityMode = SecurityMode;
   readonly RestRequestType = RestRequestType;
 
   mappingFormGroup = this.fb.group({
@@ -93,8 +94,8 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     HTTPMethods: [[HTTPMethods.POST], [Validators.required]],
     HTTPMethod: [HTTPMethods.POST, [Validators.required]],
     type: [RestRequestsScopeType.Shared],
-    security: [{ type: SecurityType.ANONYMOUS }],
-    timeout: [null, [Validators.min(0.001), Validators.pattern(numberInputPattern)]],
+    security: [{ type: RestRequestSecurityType.ANONYMOUS } as RestRequestSecurity | ConnectorSecurity],
+    timeout: [null as number, [Validators.min(0.001), Validators.pattern(numberInputPattern)]],
     deviceNameExpression: ['', [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
     attributeNameExpression: ['', [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
     SSLVerify: [false],
@@ -103,12 +104,12 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     attributeFilter: ['', [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
     requestUrlExpression: [this.data.defaultRequestUrl, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
     valueExpression: ['', [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
-    responseTimeout: [null, [Validators.min(0.001), Validators.pattern(numberInputPattern)]],
-    tries: [null, [Validators.min(1), Validators.pattern(numberInputPattern)]],
     allowRedirects: [false],
-    httpHeaders: [{}]
+    httpHeaders: this.fb.control<Record<string, string>>({})
   });
   keysPopupClosed = true;
+
+  private readonly hasInitialSSLVerify: boolean;
 
   constructor(protected store: Store<AppState>,
               protected router: Router,
@@ -123,13 +124,19 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
   ) {
     super(store, router, dialogRef);
 
-    this.mappingFormGroup.patchValue(this.data.value, { emitEvent: false });
+    const { requestType, requestValue } = this.data.value ?? {} as RestRequestMappingValue;
+    this.hasInitialSSLVerify = isDefinedAndNotNull((requestValue as RestRequestMappingData & { SSLVerify?: boolean })?.SSLVerify);
+    this.mappingFormGroup.patchValue({ ...(requestValue ?? {}), ...(requestType ? { requestType } : {}) }, { emitEvent: false });
     this.observeRequestTypeChange();
     this.toggleFieldsByRequestType(this.mappingFormGroup.get('requestType').value);
   }
 
   get requestType(): RestRequestType {
     return this.mappingFormGroup.get('requestType').value;
+  }
+
+  get securityTypes(): RestRequestSecurityType[] {
+    return RestRequestSecurityTypesByRequestType.get(this.requestType);
   }
 
   cancel(): void {
@@ -197,5 +204,22 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     this.mappingFormGroup.disable({emitEvent: false});
     RestRequestTypeFieldsMap.get('all').forEach(field => this.mappingFormGroup.get(field).enable({emitEvent: false}));
     RestRequestTypeFieldsMap.get(requestType).forEach(field => this.mappingFormGroup.get(field).enable({emitEvent: false}));
+    this.updateSSLVerifyDefault(requestType);
+    this.resetUnsupportedSecurity(requestType);
+  }
+
+  private updateSSLVerifyDefault(requestType: RestRequestType): void {
+    const sslVerifyControl = this.mappingFormGroup.get('SSLVerify');
+    if (!this.hasInitialSSLVerify && sslVerifyControl.pristine) {
+      sslVerifyControl.setValue(requestType === RestRequestType.SERVER_SIDE_RPC, {emitEvent: false});
+    }
+  }
+
+  private resetUnsupportedSecurity(requestType: RestRequestType): void {
+    const securityControl = this.mappingFormGroup.get('security');
+    const securityType = (securityControl.value as RestRequestSecurity)?.type;
+    if (!RestRequestSecurityTypesByRequestType.get(requestType).includes(securityType)) {
+      securityControl.setValue({ type: RestRequestSecurityType.ANONYMOUS });
+    }
   }
 }
