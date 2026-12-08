@@ -72,34 +72,17 @@ export abstract class GatewayConnectorVersionMappingUtil {
   }
 
   static parseVersion(version: string | number): number {
-    if (isNumber(version)) return version as number;
-
-    if (isString(version)) {
-      const [major, minor = '0', patch = '0'] = (version as string).split('.');
-      return parseFloat(`${major}.${minor}${patch.slice(0, 1)}`);
+    const versionString = isNumber(version) ? String(version) : isString(version) ? (version as string).trim() : '';
+    const numericPrefix = versionString.match(/^\d+(\.\d+)*/);
+    if (!numericPrefix) {
+      return 0;
     }
-
-    return 0;
-  }
-
-  static compareVersions(left: string, right: string): number | null {
-    const leftParts = this.splitVersion(left);
-    const rightParts = this.splitVersion(right);
-    if (!leftParts || !rightParts) {
-      return null;
-    }
-    for (let i = 0; i < Math.max(leftParts.length, rightParts.length); i++) {
-      const diff = (leftParts[i] ?? 0) - (rightParts[i] ?? 0);
-      if (diff !== 0) {
-        return diff;
-      }
-    }
-    return 0;
+    const [major = 0, minor = 0, patch = 0] = numericPrefix[0].split('.').map(part => parseInt(part, 10));
+    return major * 1_000_000 + minor * 1_000 + patch;
   }
 
   static isVersionBefore(gatewayVersion: string, version: GatewayVersion): boolean {
-    const comparison = this.compareVersions(gatewayVersion, version);
-    return comparison === null || comparison < 0;
+    return this.parseVersion(gatewayVersion) < this.parseVersion(version);
   }
 
   static isVersionAtLeast(gatewayVersion: string, version: GatewayVersion): boolean {
@@ -112,11 +95,6 @@ export abstract class GatewayConnectorVersionMappingUtil {
 
   static isAtLeast387(gatewayVersion: string): boolean {
     return this.isVersionAtLeast(gatewayVersion, GatewayVersion.v3_8_7);
-  }
-
-  private static splitVersion(version: string): number[] | null {
-    const numericPrefix = isString(version) ? version.trim().match(/^\d+(\.\d+)*/) : null;
-    return numericPrefix ? numericPrefix[0].split('.').map(part => parseInt(part, 10)) : null;
   }
 
   static cleanUpConfigBaseInfo(config: ConnectorBaseConfig): ConnectorBaseConfig {
