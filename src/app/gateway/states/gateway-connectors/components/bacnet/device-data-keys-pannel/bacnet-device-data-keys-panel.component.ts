@@ -17,13 +17,13 @@
 import { booleanAttribute, ChangeDetectionStrategy, Component, Input, OnInit, output } from '@angular/core';
 import { AbstractControl, UntypedFormArray, UntypedFormBuilder } from '@angular/forms';
 import { Store } from '@ngrx/store';
-import { AppState } from '@core/public-api';
+import { AppState, isNumber } from '@core/public-api';
 import { PageComponent, SharedModule } from '@shared/public-api';
 import { TbPopoverComponent } from '@shared/components/popover.component';
 
 import { ReportStrategyDefaultValue } from '../../../../../shared/models/public-api';
-import { BacnetDeviceKey, BacnetDeviceKeysType } from '../../../models/public-api';
-import { BacnetDeviceDataKeyComponent } from '../device-data-key/bacnet-device-data-key.component';
+import { BacnetDeviceKey, BacnetDeviceKeysType, ServerSideRpcBacnetKey } from '../../../models/public-api';
+import { BacnetDefaultRequestTimeout, BacnetDeviceDataKeyComponent } from '../device-data-key/bacnet-device-data-key.component';
 
 @Component({
   selector: 'tb-bacnet-device-data-keys-panel',
@@ -84,9 +84,26 @@ export class BacnetDeviceDataKeysPanelComponent extends PageComponent implements
 
   private prepareKeysFormArray(keys: Array<BacnetDeviceKey>): UntypedFormArray {
     const keysControlGroups: Array<AbstractControl> = [];
+    let normalized = false;
     keys?.forEach(keyData => {
-      keysControlGroups.push(this.fb.control(keyData));
+      const normalizedKey = this.normalizeRequestTimeout(keyData);
+      normalized = normalized || normalizedKey !== keyData;
+      keysControlGroups.push(this.fb.control(normalizedKey));
     });
-    return this.fb.array(keysControlGroups);
+    const formArray = this.fb.array(keysControlGroups);
+    if (normalized) {
+      formArray.markAsDirty();
+    }
+    return formArray;
+  }
+
+  // RPC methods saved before requestTimeout switched to seconds may hold 0; replace it with the default
+  // in the panel data itself, so the fix is applied even to keys whose editor is never expanded.
+  private normalizeRequestTimeout(key: BacnetDeviceKey): BacnetDeviceKey {
+    const requestTimeout = (key as ServerSideRpcBacnetKey)?.requestTimeout;
+    if (this.keysType === BacnetDeviceKeysType.RPC_METHODS && isNumber(requestTimeout) && requestTimeout < 1) {
+      return { ...key, requestTimeout: BacnetDefaultRequestTimeout } as ServerSideRpcBacnetKey;
+    }
+    return key;
   }
 }

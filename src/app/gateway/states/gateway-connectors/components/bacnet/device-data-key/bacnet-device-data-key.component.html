@@ -82,7 +82,19 @@
       <div class="tb-form-row column-xs">
         <div class="fixed-title-width tb-required" tb-hint-tooltip-icon="{{ 'gateway.hints.bacnet.request-timeout' | translate }}" translate>gateway.request-timeout</div>
         <mat-form-field class="tb-flex no-gap" appearance="outline" subscriptSizing="dynamic">
-          <input matInput type="number" min="0" name="value" formControlName="requestTimeout" placeholder="{{ 'gateway.set' | translate }}"/>
+          <input matInput type="number" min="1" name="value" formControlName="requestTimeout" placeholder="{{ 'gateway.set' | translate }}"/>
+          @if ((formGroup.get('requestTimeout').hasError('required') && formGroup.get('requestTimeout').touched)
+            || formGroup.get('requestTimeout').hasError('min')) {
+            <mat-icon matSuffix
+                      matTooltipPosition="above"
+                      matTooltipClass="tb-error-tooltip"
+                      [matTooltip]="(formGroup.get('requestTimeout').hasError('required')
+                        ? 'gateway.request-timeout-required'
+                        : 'gateway.request-timeout-min') | translate"
+                      class="tb-error">
+              warning
+            </mat-icon>
+          }
         </mat-form-field>
       </div>
     }

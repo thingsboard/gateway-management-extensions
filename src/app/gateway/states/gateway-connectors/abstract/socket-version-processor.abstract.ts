@@ -21,7 +21,7 @@ import {
 } from '../models/public-api';
 import { GatewayConnectorVersionProcessor } from './gateway-connector-version-processor.abstract';
 import { GatewayConnectorVersionMappingUtil, SocketVersionMappingUtil } from '../utils/public-api';
-import { GatewayConnector, GatewayVersion } from '../../../shared/models/public-api';
+import { GatewayConnector } from '../../../shared/models/public-api';
 
 export class SocketVersionProcessor extends GatewayConnectorVersionProcessor<SocketBasicConfig> {
 
@@ -34,7 +34,7 @@ export class SocketVersionProcessor extends GatewayConnectorVersionProcessor<Soc
 
   getProcessedByVersion(): GatewayConnector<SocketBasicConfig> {
     const connector = super.getProcessedByVersion();
-    if (!this.gatewayVersion || this.gatewayVersion >= GatewayConnectorVersionMappingUtil.parseVersion(GatewayVersion.v3_8_6)) {
+    if (!GatewayConnectorVersionMappingUtil.isBefore386(this.gatewayVersionIn)) {
       return connector;
     }
     return {

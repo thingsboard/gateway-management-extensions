@@ -269,23 +269,11 @@
                    placeholder="http://127.0.0.1:5000/my_devices"/>
           </mat-form-field>
         </div>
-        <div class="flex flex-1 flex-row gap-2.5">
-          <mat-form-field appearance="outline" class="flex-1">
-            <mat-label>{{ 'gateway.rpc.responseTimeout' | translate }}</mat-label>
-            <input matInput formControlName="responseTimeout" type="number"
-                   step="1" min="10" placeholder="10"/>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="flex-1">
-            <mat-label>{{ 'gateway.rpc.timeout' | translate }}</mat-label>
-            <input matInput formControlName="timeout" type="number"
-                   step="1" min="10" placeholder="1000"/>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="flex-1">
-            <mat-label>{{ 'gateway.rpc.tries' | translate }}</mat-label>
-            <input matInput formControlName="tries" type="number"
-                   step="1" min="1" placeholder="3"/>
-          </mat-form-field>
-        </div>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'gateway.rpc.timeout' | translate }}</mat-label>
+          <input matInput formControlName="timeout" type="number"
+                 step="1" min="10" placeholder="1000"/>
+        </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>{{ 'gateway.rpc.valueExpression' | translate }}</mat-label>
           <input matInput formControlName="valueExpression" placeholder="${params}"/>
@@ -344,23 +332,11 @@
             <input matInput formControlName="requestUrlExpression" placeholder="http://127.0.0.1:5000/my_devices"/>
           </mat-form-field>
         </div>
-        <div class="flex flex-row items-center justify-center gap-2.5">
-          <mat-form-field appearance="outline" class="flex-1">
-            <mat-label>{{ 'gateway.rpc.responseTimeout' | translate }}</mat-label>
-            <input matInput formControlName="responseTimeout" type="number"
-                   step="1" min="10" placeholder="10"/>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="flex-1">
-            <mat-label>{{ 'gateway.rpc.timeout' | translate }}</mat-label>
-            <input matInput formControlName="timeout" type="number"
-                   step="1" min="10" placeholder="10"/>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="flex-1">
-            <mat-label>{{ 'gateway.rpc.tries' | translate }}</mat-label>
-            <input matInput formControlName="tries" type="number"
-                   step="1" min="1" placeholder="1"/>
-          </mat-form-field>
-        </div>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'gateway.rpc.timeout' | translate }}</mat-label>
+          <input matInput formControlName="timeout" type="number"
+                 step="1" min="10" placeholder="10"/>
+        </mat-form-field>
         @if (commandForm.get('requestValueExpression').enabled) {
           <mat-form-field appearance="outline">
             <mat-label>{{ 'gateway.rpc.requestValueExpression' | translate }}</mat-label>

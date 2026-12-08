@@ -60,7 +60,7 @@ export class SocketVersionMappingUtil {
   }
 
   static mapRpcMethodsToPre386Version<Config extends SocketBasicConfig>(config: Config): Config {
-    if (!config?.devices) {
+    if (!Array.isArray(config?.devices)) {
       return config;
     }
     return {

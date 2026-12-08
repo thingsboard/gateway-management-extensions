@@ -43,7 +43,6 @@ import {
   numberInputPattern,
 } from '../../../../../shared/public-api';
 import {
-  ConnectorSecurity,
   RestMappingInfo,
   RestRequestMappingData,
   RestRequestMappingValue,
@@ -94,7 +93,7 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     HTTPMethods: [[HTTPMethods.POST], [Validators.required]],
     HTTPMethod: [HTTPMethods.POST, [Validators.required]],
     type: [RestRequestsScopeType.Shared],
-    security: [{ type: RestRequestSecurityType.ANONYMOUS } as RestRequestSecurity | ConnectorSecurity],
+    security: [{ type: RestRequestSecurityType.ANONYMOUS } as RestRequestSecurity],
     timeout: [null as number, [Validators.min(0.001), Validators.pattern(numberInputPattern)]],
     deviceNameExpression: ['', [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
     attributeNameExpression: ['', [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
@@ -108,8 +107,10 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     httpHeaders: this.fb.control<Record<string, string>>({})
   });
   keysPopupClosed = true;
+  securityTypes: RestRequestSecurityType[];
 
   private readonly hasInitialSSLVerify: boolean;
+  private readonly hasInitialOAuth2Security: boolean;
 
   constructor(protected store: Store<AppState>,
               protected router: Router,
@@ -126,6 +127,7 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
 
     const { requestType, requestValue } = this.data.value ?? {} as RestRequestMappingValue;
     this.hasInitialSSLVerify = isDefinedAndNotNull((requestValue as RestRequestMappingData & { SSLVerify?: boolean })?.SSLVerify);
+    this.hasInitialOAuth2Security = requestValue?.security?.type === RestRequestSecurityType.OAUTH2;
     this.mappingFormGroup.patchValue({ ...(requestValue ?? {}), ...(requestType ? { requestType } : {}) }, { emitEvent: false });
     this.observeRequestTypeChange();
     this.toggleFieldsByRequestType(this.mappingFormGroup.get('requestType').value);
@@ -133,10 +135,6 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
 
   get requestType(): RestRequestType {
     return this.mappingFormGroup.get('requestType').value;
-  }
-
-  get securityTypes(): RestRequestSecurityType[] {
-    return RestRequestSecurityTypesByRequestType.get(this.requestType);
   }
 
   cancel(): void {
@@ -205,7 +203,16 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     RestRequestTypeFieldsMap.get('all').forEach(field => this.mappingFormGroup.get(field).enable({emitEvent: false}));
     RestRequestTypeFieldsMap.get(requestType).forEach(field => this.mappingFormGroup.get(field).enable({emitEvent: false}));
     this.updateSSLVerifyDefault(requestType);
-    this.resetUnsupportedSecurity(requestType);
+    this.securityTypes = this.getSecurityTypes(requestType);
+    this.resetUnsupportedSecurity();
+  }
+
+  private getSecurityTypes(requestType: RestRequestType): RestRequestSecurityType[] {
+    const securityTypes = RestRequestSecurityTypesByRequestType.get(requestType);
+    if (this.data.withOAuth2Security || this.hasInitialOAuth2Security) {
+      return securityTypes;
+    }
+    return securityTypes.filter(type => type !== RestRequestSecurityType.OAUTH2);
   }
 
   private updateSSLVerifyDefault(requestType: RestRequestType): void {
@@ -215,10 +222,10 @@ export class RestRequestsMappingDialogComponent extends DialogComponent<RestRequ
     }
   }
 
-  private resetUnsupportedSecurity(requestType: RestRequestType): void {
+  private resetUnsupportedSecurity(): void {
     const securityControl = this.mappingFormGroup.get('security');
-    const securityType = (securityControl.value as RestRequestSecurity)?.type;
-    if (!RestRequestSecurityTypesByRequestType.get(requestType).includes(securityType)) {
+    const securityType = securityControl.value?.type;
+    if (!this.securityTypes.includes(securityType)) {
       securityControl.setValue({ type: RestRequestSecurityType.ANONYMOUS });
     }
   }

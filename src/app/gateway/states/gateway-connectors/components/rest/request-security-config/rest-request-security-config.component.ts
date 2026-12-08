@@ -41,6 +41,7 @@ import {
   RestOAuth2ClientAuthentication,
   RestOAuth2ClientAuthenticationTranslationsMap,
   RestOAuth2SecurityDefaults,
+  RestRequestOAuth2OptionalFields,
   RestRequestSecurity,
   RestRequestSecurityType,
   RestRequestSecurityTypeFieldsMap,
@@ -95,7 +96,7 @@ const tokenRefreshRatioValidator: ValidatorFn = (control: AbstractControl): Vali
 })
 export class RestRequestSecurityConfigComponent implements ControlValueAccessor, Validator {
 
-  securityTypes = input<RestRequestSecurityType[]>(Object.values(RestRequestSecurityType) as RestRequestSecurityType[]);
+  securityTypes = input.required<RestRequestSecurityType[]>();
 
   readonly SecurityType = RestRequestSecurityType;
   readonly SecurityTypeTranslationsMap = RestRequestSecurityTypeTranslationsMap;
@@ -171,12 +172,8 @@ export class RestRequestSecurityConfigComponent implements ControlValueAccessor,
     return this.securityFormGroup.valid ? null : { securityForm: { valid: false } };
   }
 
-  private static readonly tokenSettingsFields = [
-    'scope', 'clientAuthentication', 'tokenPrefix', 'tokenRefreshRatio', 'tokenRequestTimeout', 'tokenRetryDelay', 'defaultExpiresIn'
-  ];
-
   private revealInvalidTokenSettings(): void {
-    const invalidControls = RestRequestSecurityConfigComponent.tokenSettingsFields
+    const invalidControls = RestRequestOAuth2OptionalFields
       .map(field => this.securityFormGroup.get(field))
       .filter(control => control?.enabled && control.invalid);
     invalidControls.forEach(control => control.markAsTouched());

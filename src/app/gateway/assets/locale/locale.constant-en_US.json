@@ -569,6 +569,8 @@
     },
     "request-type": "Request type",
     "request-timeout": "Request timeout (s)",
+    "request-timeout-required": "Request timeout is required.",
+    "request-timeout-min": "Request timeout can not be less than 1.",
     "requests-mapping": "Requests mapping",
     "requests-mapping-hint": "MQTT Connector requests allows you to connect, disconnect, process attribute requests from the device, handle attribute updates on the server and RPC processing configuration.",
     "request-topic-expression": "Request topic expression",

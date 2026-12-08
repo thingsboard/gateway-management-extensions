@@ -116,17 +116,17 @@ export const RestOAuth2ClientAuthenticationTranslationsMap = new Map<RestOAuth2C
   ]
 );
 
+export const RestRequestOAuth2RequiredFields = ['tokenUrl', 'clientId', 'clientSecret'];
+
+export const RestRequestOAuth2OptionalFields = [
+  'scope', 'clientAuthentication', 'tokenPrefix', 'tokenRefreshRatio', 'tokenRequestTimeout', 'tokenRetryDelay', 'defaultExpiresIn'
+];
+
 export const RestRequestSecurityTypeFieldsMap = new Map<RestRequestSecurityType, string[]>(
   [
     [RestRequestSecurityType.ANONYMOUS, []],
     [RestRequestSecurityType.BASIC, ['username', 'password']],
-    [
-      RestRequestSecurityType.OAUTH2,
-      [
-        'tokenUrl', 'clientId', 'clientSecret', 'scope', 'clientAuthentication', 'tokenPrefix',
-        'tokenRefreshRatio', 'tokenRequestTimeout', 'tokenRetryDelay', 'defaultExpiresIn'
-      ]
-    ],
+    [RestRequestSecurityType.OAUTH2, [...RestRequestOAuth2RequiredFields, ...RestRequestOAuth2OptionalFields]],
     [RestRequestSecurityType.CERT, ['cert', 'key']],
   ]
 );
@@ -190,7 +190,7 @@ export interface RestAttributeRequest {
   endpoint: string;
   type: RestRequestsScopeType;
   HTTPMethods: HTTPMethods[];
-  security: ConnectorSecurity;
+  security: RestRequestSecurity;
   timeout: number;
   deviceNameExpression: string;
   attributeNameExpression: string;
@@ -306,5 +306,6 @@ export interface RestMappingInfo<Mapping = RestMapping> {
   buttonTitle: string;
   withReportStrategy: boolean;
   defaultRequestUrl?: string;
+  withOAuth2Security?: boolean;
 }
 

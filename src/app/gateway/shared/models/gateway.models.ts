@@ -38,6 +38,7 @@ export enum GatewayLogLevel {
 }
 
 export enum GatewayVersion {
+  v3_8_7 = '3.8.7',
   v3_8_6 = '3.8.6',
   v3_8_5 = '3.8.5',
   v3_7_3 = '3.7.3',

@@ -13,14 +13,13 @@
 /// See the License for the specific language governing permissions and
 /// limitations under the License.
 ///
-import { Component, ChangeDetectionStrategy, forwardRef, Input } from '@angular/core';
+import { booleanAttribute, Component, ChangeDetectionStrategy, forwardRef, Input } from '@angular/core';
 import { NG_VALIDATORS, NG_VALUE_ACCESSOR, ValidationErrors } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   RestAttributeRequest,
   RestMappingInfo,
   RestRequestMappingValue,
-  RestRequestType,
   RestRequestTypesTranslationsMap,
   RestServerSideRpc
 } from '../../../models/public-api';
@@ -54,6 +53,7 @@ import { RestRequestsMappingDialogComponent } from '../requests-mapping-dialog/r
 export class RestRequestMappingTableComponent extends AbstractDevicesConfigTableComponent<RestRequestMappingValue> {
 
   @Input() defaultRequestUrl: string;
+  @Input({ transform: booleanAttribute }) withOAuth2Security = false;
 
   readonly Object = Object;
   readonly RestRequestTypesTranslationsMap = RestRequestTypesTranslationsMap;
@@ -145,6 +145,7 @@ export class RestRequestMappingTableComponent extends AbstractDevicesConfigTable
         buttonTitle,
         defaultRequestUrl: this.defaultRequestUrl,
         withReportStrategy: this.withReportStrategy,
+        withOAuth2Security: this.withOAuth2Security,
       }
     });
   }
