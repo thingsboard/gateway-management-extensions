@@ -80,24 +80,16 @@ hand, to fifteen of the same files on both branches.
 
 ## What may differ between branches
 
-Everything under `src/` is expected to be identical across branches. Only these
-files may differ; anything else that diverges is a bug:
+Everything under `src/` is expected to be identical across branches. Only the
+files in [`utils/allowed-divergence.txt`](utils/allowed-divergence.txt) may
+differ, each for the reason given there: Angular and ThingsBoard types versions,
+build configuration and tooling, the eslint generation, the ngx-translate API,
+and per-branch documentation. Anything else that diverges is a bug.
 
-| File | Reason |
-|---|---|
-| `package.json`, `yarn.lock` | Angular and ThingsBoard types versions |
-| `src/package.json`, `src/tsconfig.lib.json` | peer dependencies |
-| `patches/` | patch file names contain the Angular version |
-| `angular.json`, `tsconfig.json` | build configuration |
-| `.eslintrc.json` vs `eslint.config.mjs`, also under `src/` | different eslint generations |
-| `install.js`, `builders/package.json`, `builders/static-serve/index.ts` and `index.js` | build tooling |
-| `gateway-locale.constant.ts`, `gateway-extension.module.ts` | ngx-translate 15 vs 17 API |
-| `README.md`, `UPDATING.md` | per-branch documentation |
-
-Before merging forward, compare against this list:
+Before merging forward, compare against that list:
 
 ```bash
-git diff --name-only origin/master origin/release/4.4 -- src
+git diff --name-only origin/master origin/release/4.4
 ```
 
 Note that the new control flow (`@if` / `@for` / `@switch`), omitting
@@ -198,13 +190,9 @@ Before every push or merge it asks for confirmation; `--yes` turns that off.
 
 If the merge into `release/4.4` conflicts, the script stops and waits for you
 to resolve the conflicts in the worktree it prints. It also stops if any file
-outside the allowed list differs from `master`. The script keeps its own copy
-of that list (`ALLOWED_DIVERGENCE`); update it together with the table above.
+not listed in `utils/allowed-divergence.txt` differs from `master`.
 
-Other options: `--only lts|rc` builds one line, `--skip-sync` and
-`--skip-build` skip a phase, `--no-verify` skips the build and lint of the
-merge, and `--keep` keeps the worktrees for inspection. See `--help` for the full
-list.
+`--help` lists the other options.
 
 It needs `git`, `gh` (logged in), `jq` and `yarn`, and is written for macOS
 and Linux. It expects the dist repository to be checked out next to this one, at

@@ -31,29 +31,8 @@ DIST_RC=rc
 JS_FILE=gateway-management-extension.js
 SBOM_FILE=gateway-management-extension.cdx.json
 
-# Files allowed to differ between master and release/4.4 (CONTRIBUTING.md,
-# "What may differ between branches"). Shell glob patterns.
-ALLOWED_DIVERGENCE="
-package.json
-yarn.lock
-src/package.json
-src/tsconfig.lib.json
-patches/*
-angular.json
-tsconfig.json
-.eslintrc.json
-src/.eslintrc.json
-eslint.config.mjs
-src/eslint.config.mjs
-install.js
-builders/package.json
-builders/static-serve/index.ts
-builders/static-serve/index.js
-src/app/gateway/shared/models/gateway-locale.constant.ts
-src/app/gateway/gateway-extension.module.ts
-README.md
-UPDATING.md
-"
+# Files allowed to differ between master and release/4.4, with the reasons.
+ALLOWED_DIVERGENCE_FILE="$SCRIPT_DIR/allowed-divergence.txt"
 
 DRY_RUN=false
 AUTO_YES=false
@@ -89,7 +68,7 @@ Phases (sync and build run by default):
            and open a PR against $RC_BRANCH.
   build    Build $LTS_BRANCH → dist $DIST_LTS and $RC_BRANCH → dist $DIST_RC.
            Check the Angular markers, the absence of ngDevMode and the SBOM,
-           then push a build/<branch>-<sha> branch and open a PR in the dist repository.
+           then push a build/<dist branch>-<sha> branch and open a PR in the dist repository.
            A line is skipped when the dist branch already has that commit's build.
   forward  Merge dist $DIST_LTS into $DIST_RC, keeping $DIST_RC's .js and SBOM, and
            open a PR. Run it after the $DIST_LTS build PR is merged.
@@ -160,14 +139,31 @@ confirm() {
 }
 
 is_allowed_divergence() {
-  local file="$1" pattern found=1
-  set -f # the patterns must not be expanded against the current directory
-  for pattern in $ALLOWED_DIVERGENCE; do
+  local file="$1" pattern
+  while read -r pattern _; do
+    case "$pattern" in ''|'#'*) continue ;; esac
     # shellcheck disable=SC2254
-    case "$file" in $pattern) found=0; break ;; esac
-  done
-  set +f
-  return $found
+    case "$file" in $pattern) return 0 ;; esac
+  done <"$ALLOWED_DIVERGENCE_FILE"
+  return 1
+}
+
+# yarn_build <worktree> <log name>: install and build, logs in $TMP_ROOT
+yarn_build() {
+  (cd "$1" && yarn install --frozen-lockfile --silent >"$TMP_ROOT/$2-install.log" 2>&1) ||
+    die "yarn install failed, see $TMP_ROOT/$2-install.log (use --keep)"
+  (cd "$1" && yarn build >"$TMP_ROOT/$2-build.log" 2>&1) ||
+    die "yarn build failed, see $TMP_ROOT/$2-build.log (use --keep)"
+}
+
+# wait_for_conflicts <worktree> <what to run>
+wait_for_conflicts() {
+  local answer
+  git -C "$1" diff --name-only --diff-filter=U | sed 's/^/    /'
+  warn "Resolve them in $1 ($2), then press Enter; type 'abort' to stop."
+  read -r answer </dev/tty
+  [ "$answer" != "abort" ] || die "Aborted"
+  [ -z "$(git -C "$1" ls-files -u)" ] || die "Unresolved conflicts remain"
 }
 
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/release-sync.XXXXXX")"
@@ -178,42 +174,69 @@ add_worktree() {
   local repo="$1" path="$2"
   shift 2
   git -C "$repo" worktree add -q "$path" "$@"
-  WORKTREES="$WORKTREES $repo|$path"
+  WORKTREES="$WORKTREES$repo|$path
+"
 }
 
 cleanup() {
-  local code=$? entry repo path
+  local code=$? repo path
   if [ -n "$WORKTREES" ]; then
-    if $KEEP; then
-      info "Kept worktrees:"
-      for entry in $WORKTREES; do echo "    ${entry#*|}"; done
-    else
-      for entry in $WORKTREES; do
-        repo="${entry%%|*}"; path="${entry#*|}"
+    $KEEP && info "Kept worktrees:"
+    printf '%s' "$WORKTREES" | while IFS='|' read -r repo path; do
+      if $KEEP; then
+        echo "    $path"
+      else
         git -C "$repo" worktree remove --force "$path" 2>/dev/null || true
-      done
-      for entry in $WORKTREES; do git -C "${entry%%|*}" worktree prune 2>/dev/null || true; done
-    fi
+        git -C "$repo" worktree prune 2>/dev/null || true
+      fi
+    done
   fi
   $KEEP || rm -rf "$TMP_ROOT"
   [ $code -eq 0 ] || fail "Exited with code $code"
 }
 trap cleanup EXIT
 
-open_pr_url() { # <repo> <head branch> <base branch>
-  gh pr list -R "$1" --head "$2" --base "$3" --state open --json url --jq '.[0].url // empty' 2>/dev/null
+# open_pr_url <gh repo> <base> <head branch prefix>: an open PR from a branch with that prefix
+open_pr_url() {
+  gh pr list -R "$1" --base "$2" --state open --json url,headRefName \
+    --jq "[.[] | select(.headRefName | startswith(\"$3\"))][0].url // empty"
+}
+
+remote_has_branch() { # <repo dir> <remote> <branch>
+  git -C "$1" ls-remote --exit-code --heads "$2" "$3" >/dev/null 2>&1
+}
+
+# publish <worktree> <remote> <gh repo> <branch> <base> <title> <body>
+# Pushes the worktree's HEAD as <branch> (unless it is already on the remote)
+# and opens the PR; sets PR_URL. Worktrees are detached, so no local branch is
+# left behind.
+PR_URL=""
+publish() {
+  local wt="$1" remote="$2" repo="$3" branch="$4" base="$5" title="$6" body="$7"
+  PR_URL=""
+  if $DRY_RUN; then
+    dry "git push $remote HEAD:refs/heads/$branch"
+    dry "gh pr create -R $repo --base $base --head $branch --title \"$title\""
+    printf '%s\n' "$body" | sed 's/^/    | /'
+    return 0
+  fi
+  if remote_has_branch "$wt" "$remote" "$branch"; then
+    confirm "$branch is already on $remote. Open a PR from it against $base?"
+  else
+    confirm "Push $branch and open a PR against $base?"
+    git -C "$wt" push -q "$remote" "HEAD:refs/heads/$branch"
+  fi
+  PR_URL=$(gh pr create -R "$repo" --base "$base" --head "$branch" --title "$title" --body "$body") ||
+    die "$branch is pushed, but gh pr create failed. Open the PR by hand, or re-run the script"
+  success "Opened $PR_URL"
 }
 
 # Lists the PRs that landed between two commits, as "- <prefix>#N Title",
 # skipping the merge-forward PRs themselves.
 pr_list() { # <repo dir> <from> <to> <link prefix>
-  local repo="$1" from="$2" to="$3" prefix="$4" range
-  if [ -n "$from" ] && git -C "$repo" cat-file -e "$from^{commit}" 2>/dev/null; then
-    range="$from..$to"
-  else
-    return 0
-  fi
-  git -C "$repo" log --reverse --format='%s%x1f%b%x1e' "$range" | awk -v p="$prefix" '
+  local repo="$1" from="$2" to="$3" prefix="$4"
+  [ -n "$from" ] && git -C "$repo" cat-file -e "$from^{commit}" 2>/dev/null || return 0
+  git -C "$repo" log --reverse --format='%s%x1f%b%x1e' "$from..$to" | awk -v p="$prefix" '
     BEGIN { RS = "\036"; FS = "\037" }
     { sub(/^\n+/, "") }
     $1 == "" { next }
@@ -231,11 +254,15 @@ pr_list() { # <repo dir> <from> <to> <link prefix>
 # ─── Phase 1: master → release/4.4 ────────────────────────────────────────────
 SYNC_PR_URL=""
 
-lint_errors() { # <worktree> <files...> → "file rule" lines with counts
-  local wt="$1"; shift
+# lint_errors <worktree> <files...>: "count file rule" lines; fails if eslint did not run
+lint_errors() {
+  local wt="$1" out
+  shift
   [ $# -gt 0 ] || return 0
-  (cd "$wt" && npx eslint -f json "$@" 2>/dev/null || true) |
-    jq -r '.[] | .filePath as $f | .messages[] | select(.severity == 2) | "\($f | sub(".*/src/"; "src/")) \(.ruleId)"' 2>/dev/null |
+  out=$(cd "$wt" && npx eslint -f json "$@" 2>/dev/null) || true # exits 1 when it finds errors
+  printf '%s' "$out" | jq -e 'type == "array"' >/dev/null 2>&1 || return 1
+  printf '%s' "$out" |
+    jq -r '.[] | .filePath as $f | .messages[] | select(.severity == 2) | "\($f | sub(".*/src/"; "src/")) \(.ruleId)"' |
     sort | uniq -c
 }
 
@@ -248,36 +275,28 @@ phase_sync() {
   fi
 
   local existing
-  existing=$(gh pr list -R "$SRC_REPO" --base "$RC_BRANCH" --state open --json url,headRefName \
-    --jq '[.[] | select(.headRefName | startswith("merge/master-into-4.4-"))][0].url // empty')
+  existing=$(open_pr_url "$SRC_REPO" "$RC_BRANCH" "merge/master-into-4.4-")
   if [ -n "$existing" ]; then
     warn "A merge-forward PR is already open: $existing"
     SYNC_PR_URL="$existing"
     return 0
   fi
 
-  local branch wt
+  local branch wt brings
   branch="merge/master-into-4.4-$(date +%Y%m%d)"
-  if git -C "$SRC_DIR" ls-remote --exit-code --heads "$REMOTE" "$branch" >/dev/null 2>&1; then
+  # A branch from an earlier run that never got its PR: start a fresh one.
+  if remote_has_branch "$SRC_DIR" "$REMOTE" "$branch"; then
     branch="$branch-$(date +%H%M)"
   fi
   wt="$TMP_ROOT/sync"
+  brings=$(pr_list "$SRC_DIR" "$(git -C "$SRC_DIR" merge-base "$src" "$dst")" "$src" "")
   echo "  Brings in:"
-  pr_list "$SRC_DIR" "$(git -C "$SRC_DIR" merge-base "$src" "$dst")" "$src" "" | sed 's/^/    /'
+  [ -z "$brings" ] || printf '%s\n' "$brings" | sed 's/^/    /'
 
-  if $DRY_RUN; then
-    add_worktree "$SRC_DIR" "$wt" --detach "$dst"
-  else
-    add_worktree "$SRC_DIR" "$wt" -B "$branch" "$dst"
-  fi
+  add_worktree "$SRC_DIR" "$wt" --detach "$dst"
   if ! git -C "$wt" -c merge.autoStash=false merge --no-ff --no-edit "$src" -m "Merge master into $RC_BRANCH" >/dev/null 2>&1; then
     fail "Merge has conflicts:"
-    git -C "$wt" diff --name-only --diff-filter=U | sed 's/^/    /'
-    warn "Resolve them in $wt (git add + git commit), then press Enter; type 'abort' to stop."
-    local answer
-    read -r answer </dev/tty
-    [ "$answer" != "abort" ] || die "Aborted"
-    [ -z "$(git -C "$wt" ls-files -u)" ] || die "Unresolved conflicts remain"
+    wait_for_conflicts "$wt" "git add + git commit"
     git -C "$wt" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && git -C "$wt" commit --no-edit -q
   fi
   success "Merged $src into $branch"
@@ -293,31 +312,30 @@ phase_sync() {
   fi
   success "Only allowed files differ from $LTS_BRANCH"
 
-  local lint_note=""
+  local verify_note="" lint_note=""
   if $VERIFY; then
     info "Building the merge (yarn install && yarn build)"
-    (cd "$wt" && yarn install --frozen-lockfile --silent >"$TMP_ROOT/sync-install.log" 2>&1) ||
-      die "yarn install failed, see $TMP_ROOT/sync-install.log (use --keep)"
-    (cd "$wt" && yarn build >"$TMP_ROOT/sync-build.log" 2>&1) ||
-      die "yarn build failed, see $TMP_ROOT/sync-build.log (use --keep)"
+    yarn_build "$wt" sync
     success "yarn build passed"
+    verify_note=' `yarn build` passes.'
 
     info "Comparing lint on changed files with $RC_BRANCH"
-    local changed="" before="" after=""
+    local changed="" before="" after="" lint_ok=true new_lint=""
     changed=$(git -C "$wt" diff --name-only --diff-filter=M "$dst" HEAD -- 'src/*.ts' 'src/*.html' | tr '\n' ' ')
     if [ -n "$changed" ]; then
       # shellcheck disable=SC2086
       git -C "$wt" checkout -q "$dst" -- $changed
       # shellcheck disable=SC2086
-      before=$(lint_errors "$wt" $changed)
+      before=$(lint_errors "$wt" $changed) || lint_ok=false
       # shellcheck disable=SC2086
       git -C "$wt" checkout -q HEAD -- $changed
     fi
     # shellcheck disable=SC2086
-    after=$(lint_errors "$wt" $(git -C "$wt" diff --name-only --diff-filter=AM "$dst" HEAD -- 'src/*.ts' 'src/*.html'))
-    local new_lint
-    new_lint=$(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed -n 's/^> *//p' || true)
-    if [ -n "$new_lint" ]; then
+    after=$(lint_errors "$wt" $(git -C "$wt" diff --name-only --diff-filter=AM "$dst" HEAD -- 'src/*.ts' 'src/*.html')) || lint_ok=false
+    $lint_ok && new_lint=$(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed -n 's/^> *//p' || true)
+    if ! $lint_ok; then
+      warn "eslint did not run (see npx eslint in $wt with --keep); lint was not compared"
+    elif [ -n "$new_lint" ]; then
       warn "New lint errors compared with $RC_BRANCH (count file rule):"
       printf '%s\n' "$new_lint" | sed 's/^/    /'
       lint_note=$'\n\n`yarn lint` reports errors on the changed files that `'"$RC_BRANCH"'` does not have:\n\n```\n'"$new_lint"$'\n```'
@@ -330,21 +348,12 @@ phase_sync() {
   local body
   body="Sync of master into $RC_BRANCH. It brings in:
 
-$(pr_list "$SRC_DIR" "$(git -C "$SRC_DIR" merge-base "$src" "$dst")" "$src" "")
+$brings
 
-Only the allowed files differ from \`master\` (CONTRIBUTING.md).$($VERIFY && echo ' `yarn build` passes.')$lint_note"
+Only the allowed files differ from \`master\` (CONTRIBUTING.md).$verify_note$lint_note"
 
-  if $DRY_RUN; then
-    dry "git push -u $REMOTE $branch"
-    dry "gh pr create --base $RC_BRANCH --head $branch --title \"Merge master into $RC_BRANCH\""
-    printf '%s\n' "$body" | sed 's/^/    | /'
-    return 0
-  fi
-  confirm "Push $branch and open a PR against $RC_BRANCH?"
-  git -C "$wt" push -q -u "$REMOTE" "$branch"
-  SYNC_PR_URL=$(gh pr create -R "$SRC_REPO" --base "$RC_BRANCH" --head "$branch" \
-    --title "Merge master into $RC_BRANCH" --body "$body")
-  success "Opened $SYNC_PR_URL"
+  publish "$wt" "$REMOTE" "$SRC_REPO" "$branch" "$RC_BRANCH" "Merge master into $RC_BRANCH" "$body"
+  SYNC_PR_URL="$PR_URL"
 }
 
 merge_sync_pr() {
@@ -362,9 +371,7 @@ merge_sync_pr() {
   done
   [ "$state" = "MERGEABLE" ] || die "PR is not mergeable ($state): $SYNC_PR_URL"
   confirm "Merge $SYNC_PR_URL with a merge commit?"
-  local number
-  number="${SYNC_PR_URL##*/}"
-  gh pr merge "$SYNC_PR_URL" --merge --subject "Merge master into $RC_BRANCH (#$number)" >/dev/null
+  gh pr merge "$SYNC_PR_URL" --merge --subject "Merge master into $RC_BRANCH (#${SYNC_PR_URL##*/})" >/dev/null
   git -C "$SRC_DIR" fetch -q "$REMOTE"
   success "Merged: $(git -C "$SRC_DIR" log -1 --format='%h %s' "$REMOTE/$RC_BRANCH")"
 }
@@ -403,7 +410,7 @@ build_line() { # <lts|rc>
     return 0
   fi
   local build_branch="build/$dist_branch-$short" existing
-  existing=$(open_pr_url "$DIST_REPO" "$build_branch" "$dist_branch")
+  existing=$(open_pr_url "$DIST_REPO" "$dist_branch" "$build_branch")
   if [ -n "$existing" ]; then
     success "A PR with this build is already open: $existing"
     [ "$line" = lts ] && DIST_PR_LTS="$existing" || DIST_PR_RC="$existing"
@@ -414,40 +421,12 @@ build_line() { # <lts|rc>
   changes=$(pr_list "$SRC_DIR" "$prev" "$sha" "$SRC_REPO")
   local prev_short="${prev:0:7}"
   echo "  Builds $short; previous dist build: ${prev_short:-unknown}"
-  [ -z "$changes" ] || echo "  Adds:"
-  [ -n "$changes" ] && printf '%s\n' "$changes" | sed 's/^/    /'
-
-  local wt="$TMP_ROOT/build-$line" out
-  add_worktree "$SRC_DIR" "$wt" --detach "$sha"
-  info "Building $src_branch@$short"
-  (cd "$wt" && yarn install --frozen-lockfile --silent >"$TMP_ROOT/build-$line-install.log" 2>&1) ||
-    die "yarn install failed, see $TMP_ROOT/build-$line-install.log (use --keep)"
-  (cd "$wt" && yarn build >"$TMP_ROOT/build-$line.log" 2>&1) ||
-    die "yarn build failed, see $TMP_ROOT/build-$line.log (use --keep)"
-  out="$wt/target/generated-resources"
-
-  grep -q "$marker" "$out/$JS_FILE" || die "$JS_FILE does not contain '$marker' — wrong Angular line?"
-  ! grep -q ngDevMode "$out/$JS_FILE" || die "$JS_FILE contains ngDevMode — the build is broken"
-  local sbom_version sbom_hash js_hash
-  sbom_version=$(jq -r '.metadata.component.version' "$out/$SBOM_FILE")
-  sbom_hash=$(jq -r '.metadata.component.hashes[]? | select(.alg == "SHA-256") | .content' "$out/$SBOM_FILE")
-  js_hash=$(sha256 "$out/$JS_FILE")
-  [ "$sbom_version" = "$sha" ] || die "SBOM version $sbom_version does not match $sha"
-  [ "$sbom_hash" = "$js_hash" ] || die "SBOM SHA-256 does not match $JS_FILE"
-  success "Build checked: marker present, no ngDevMode, SBOM matches"
-
-  local dwt="$TMP_ROOT/dist-$line"
-  if $DRY_RUN; then
-    add_worktree "$DIST_DIR" "$dwt" --detach "$DIST_REMOTE/$dist_branch"
-  else
-    add_worktree "$DIST_DIR" "$dwt" -B "$build_branch" "$DIST_REMOTE/$dist_branch"
+  if [ -n "$changes" ]; then
+    echo "  Adds:"
+    printf '%s\n' "$changes" | sed 's/^/    /'
   fi
-  cp "$out/$JS_FILE" "$dwt/resources/$JS_FILE"
-  cp "$out/$SBOM_FILE" "$dwt/sbom/$SBOM_FILE"
-  local title="Updated build from gateway-management-extensions $src_branch ($short)"
-  git -C "$dwt" add "resources/$JS_FILE" "sbom/$SBOM_FILE"
-  git -C "$dwt" commit -q -m "$title"
 
+  local title="Updated build from gateway-management-extensions $src_branch ($short)"
   local body
   body="Build of gateway-management-extensions \`$src_branch\` at $short.${changes:+ It adds:
 
@@ -466,18 +445,39 @@ When \`$DIST_LTS\` is merged into \`$DIST_RC\` after this, both files will confl
 The matching \`$DIST_LTS\` build is in #${DIST_PR_LTS##*/}."
   fi
 
-  if $DRY_RUN; then
-    dry "git push -u $DIST_REMOTE $build_branch"
-    dry "gh pr create -R $DIST_REPO --base $dist_branch --title \"$title\""
-    printf '%s\n' "$body" | sed 's/^/    | /'
+  # A branch from an earlier run that never got its PR holds this same build
+  # (its name has the commit): open the PR from it instead of building again.
+  if ! $DRY_RUN && remote_has_branch "$DIST_DIR" "$DIST_REMOTE" "$build_branch"; then
+    publish "$DIST_DIR" "$DIST_REMOTE" "$DIST_REPO" "$build_branch" "$dist_branch" "$title" "$body"
+    [ "$line" = lts ] && DIST_PR_LTS="$PR_URL" || DIST_PR_RC="$PR_URL"
     return 0
   fi
-  confirm "Push $build_branch and open a PR against dist $dist_branch?"
-  git -C "$dwt" push -q -u "$DIST_REMOTE" "$build_branch"
-  local url
-  url=$(gh pr create -R "$DIST_REPO" --base "$dist_branch" --head "$build_branch" --title "$title" --body "$body")
-  success "Opened $url"
-  [ "$line" = lts ] && DIST_PR_LTS="$url" || DIST_PR_RC="$url"
+
+  local wt="$TMP_ROOT/build-$line" out
+  add_worktree "$SRC_DIR" "$wt" --detach "$sha"
+  info "Building $src_branch@$short"
+  yarn_build "$wt" "build-$line"
+  out="$wt/target/generated-resources"
+
+  grep -q "$marker" "$out/$JS_FILE" || die "$JS_FILE does not contain '$marker' — wrong Angular line?"
+  ! grep -q ngDevMode "$out/$JS_FILE" || die "$JS_FILE contains ngDevMode — the build is broken"
+  local sbom_version sbom_hash js_hash
+  sbom_version=$(jq -r '.metadata.component.version' "$out/$SBOM_FILE")
+  sbom_hash=$(jq -r '.metadata.component.hashes[]? | select(.alg == "SHA-256") | .content' "$out/$SBOM_FILE")
+  js_hash=$(sha256 "$out/$JS_FILE")
+  [ "$sbom_version" = "$sha" ] || die "SBOM version $sbom_version does not match $sha"
+  [ "$sbom_hash" = "$js_hash" ] || die "SBOM SHA-256 does not match $JS_FILE"
+  success "Build checked: marker present, no ngDevMode, SBOM matches"
+
+  local dwt="$TMP_ROOT/dist-$line"
+  add_worktree "$DIST_DIR" "$dwt" --detach "$DIST_REMOTE/$dist_branch"
+  cp "$out/$JS_FILE" "$dwt/resources/$JS_FILE"
+  cp "$out/$SBOM_FILE" "$dwt/sbom/$SBOM_FILE"
+  git -C "$dwt" add "resources/$JS_FILE" "sbom/$SBOM_FILE"
+  git -C "$dwt" commit -q -m "$title"
+
+  publish "$dwt" "$DIST_REMOTE" "$DIST_REPO" "$build_branch" "$dist_branch" "$title" "$body"
+  [ "$line" = lts ] && DIST_PR_LTS="$PR_URL" || DIST_PR_RC="$PR_URL"
 }
 
 # ─── Phase 3: dist rc-lts → rc ────────────────────────────────────────────────
@@ -489,12 +489,14 @@ phase_forward() {
     return 0
   fi
   local branch="merge/rc-lts-into-rc-$(date +%Y%m%d)" existing
-  existing=$(open_pr_url "$DIST_REPO" "$branch" "$DIST_RC")
+  existing=$(open_pr_url "$DIST_REPO" "$DIST_RC" "merge/rc-lts-into-rc-")
   if [ -n "$existing" ]; then
     success "Already open: $existing"
     return 0
   fi
-  # Detached: the branch is only created on the remote, by the push below.
+  if remote_has_branch "$DIST_DIR" "$DIST_REMOTE" "$branch"; then
+    branch="$branch-$(date +%H%M)"
+  fi
   local wt="$TMP_ROOT/forward"
   add_worktree "$DIST_DIR" "$wt" --detach "$dst"
   git -C "$wt" -c merge.autoStash=false merge --no-ff --no-commit "$src" >/dev/null 2>&1 || true
@@ -503,12 +505,7 @@ phase_forward() {
   git -C "$wt" add "resources/$JS_FILE" "sbom/$SBOM_FILE"
   if [ -n "$(git -C "$wt" ls-files -u)" ]; then
     fail "Other files conflict:"
-    git -C "$wt" diff --name-only --diff-filter=U | sed 's/^/    /'
-    warn "Resolve them in $wt (git add), then press Enter; type 'abort' to stop."
-    local answer
-    read -r answer </dev/tty
-    [ "$answer" != "abort" ] || die "Aborted"
-    [ -z "$(git -C "$wt" ls-files -u)" ] || die "Unresolved conflicts remain"
+    wait_for_conflicts "$wt" "git add"
   fi
   # rc-lts build commits only touch the files rc keeps, so after a build the
   # merge often changes nothing. A PR for that would only move history.
@@ -529,19 +526,12 @@ phase_forward() {
 
   local body
   body="Merge-forward of \`$DIST_LTS\` into \`$DIST_RC\`. \`resources/$JS_FILE\` and \`sbom/$SBOM_FILE\` keep \`$DIST_RC\`'s copies (CONTRIBUTING.md). Only the allowed files differ from \`$DIST_LTS\`."
-  if $DRY_RUN; then
-    dry "git push $DIST_REMOTE HEAD:refs/heads/$branch"
-    dry "gh pr create -R $DIST_REPO --base $DIST_RC --title \"Merge $DIST_LTS into $DIST_RC\""
-    printf '%s\n' "$body" | sed 's/^/    | /'
-    return 0
-  fi
-  confirm "Push $branch and open a PR against dist $DIST_RC?"
-  git -C "$wt" push -q "$DIST_REMOTE" "HEAD:refs/heads/$branch"
-  success "Opened $(gh pr create -R "$DIST_REPO" --base "$DIST_RC" --head "$branch" --title "Merge $DIST_LTS into $DIST_RC" --body "$body")"
+  publish "$wt" "$DIST_REMOTE" "$DIST_REPO" "$branch" "$DIST_RC" "Merge $DIST_LTS into $DIST_RC" "$body"
 }
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
-[ -d "$SRC_DIR/.git" ] || [ -f "$SRC_DIR/.git" ] || die "Not a git checkout: $SRC_DIR"
+[ -e "$SRC_DIR/.git" ] || die "Not a git checkout: $SRC_DIR"
+[ -f "$ALLOWED_DIVERGENCE_FILE" ] || die "Missing $ALLOWED_DIVERGENCE_FILE"
 if $DO_BUILD || $DO_FORWARD; then
   [ -d "$DIST_DIR" ] || die "Dist checkout not found: $DIST_DIR (set DIST_DIR)"
 fi
