@@ -77,7 +77,7 @@ import {
   widgetType
 } from '@shared/public-api';
 import { AttributeDatasource, } from '../../shared/datasources/public-api';
-import { GatewayConnectorVersionMappingUtil } from './utils/public-api';
+import { GatewayConnectorVersionMappingUtil, toConnectorCopy } from './utils/public-api';
 import { ReportStrategyVersionPipe } from '../../shared/pipes/public-api';
 import { AddConnectorConfigData, ConnectorBaseInfo, GatewayAttributeData } from './models/public-api';
 import { CommonModule } from '@angular/common';
@@ -211,8 +211,8 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
     this.saveConnector(this.getUpdatedConnectorData(this.connectorForm.value), false);
   }
 
-  private saveConnector(connector: GatewayConnector, isNew = true): void {
-    const scope = (isNew || this.activeConnectors.includes(this.initialConnector.name))
+  private saveConnector(connector: GatewayConnector, isNew = true, saveAsDisabled = false): void {
+    const scope = !saveAsDisabled && (isNew || this.activeConnectors.includes(this.initialConnector.name))
       ? AttributeScope.SHARED_SCOPE
       : AttributeScope.SERVER_SCOPE;
 
@@ -529,18 +529,30 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
 
   onAddConnector(event?: Event): void {
     event?.stopPropagation();
+    this.addConnectorViaDialog();
+  }
 
+  onCopyConnector(attribute: GatewayAttributeData, event?: Event): void {
+    event?.stopPropagation();
+    const source = GatewayConnectorVersionMappingUtil.getConfig({
+      configurationJson: {} as ConnectorBaseConfig,
+      ...structuredClone(attribute.value),
+    }, this.gatewayVersion);
+    this.addConnectorViaDialog(toConnectorCopy(source));
+  }
+
+  private addConnectorViaDialog(connectorToCopy?: GatewayConnector): void {
     this.confirmConnectorChange()
       .pipe(
         take(1),
         filter(Boolean),
-        switchMap(() => this.openAddConnectorDialog()),
+        switchMap(() => this.openAddConnectorDialog(connectorToCopy)),
         filter(Boolean),
       )
-      .subscribe(connector => this.addConnector(connector));
+      .subscribe(connector => this.addConnector(connector, !!connectorToCopy));
   }
 
-  private addConnector(connector: GatewayConnector): void {
+  private addConnector(connector: GatewayConnector, isCopy = false): void {
     if (!connector.configurationJson) {
       connector.configurationJson = {} as ConnectorBaseConfig;
     }
@@ -554,7 +566,7 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
 
     this.setInitialConnectorValues(connector);
 
-    this.saveConnector(this.getUpdatedConnectorData(connector));
+    this.saveConnector(this.getUpdatedConnectorData(connector), true, isCopy);
 
     if (previousType === connector.type || !this.allowBasicConfig.has(connector.type)) {
       this.patchConnectorBasicConfig(connector.basicConfig);
@@ -576,7 +588,7 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
     this.connectorForm.patchValue(initialConnector, {emitEvent: false});
   }
 
-  private openAddConnectorDialog(): Observable<GatewayConnector> {
+  private openAddConnectorDialog(connectorToCopy?: GatewayConnector): Observable<GatewayConnector> {
     return this.ctx.ngZone.run(() =>
       this.dialog.open<AddConnectorDialogComponent, AddConnectorConfigData>(AddConnectorDialogComponent, {
         disableClose: true,
@@ -584,6 +596,7 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
         data: {
           dataSourceData: this.dataSource.data,
           gatewayVersion: this.gatewayVersion,
+          connectorToCopy,
         }
       }).afterClosed()
     );

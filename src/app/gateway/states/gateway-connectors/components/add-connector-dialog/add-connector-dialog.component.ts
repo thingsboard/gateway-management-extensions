@@ -28,18 +28,27 @@ import {
   noLeadTrailSpacesRegex,
   getDefaultConfig,
   ReportStrategyVersionPipe,
-  ConnectorsTypesByVersion
+  ConnectorsTypesByVersion,
+  ErrorTooltipIconComponent,
+  GatewayConnector,
 } from '../../../../shared/public-api';
 import {
   AddConnectorConfigData,
   CreatedConnectorConfigData,
   GatewayConnectorConfigVersionMap,
+  PortLimits,
 } from '../../models/public-api';
 import { Subject } from 'rxjs';
 import { AppState } from '@core/public-api';
 import { takeUntil, tap } from 'rxjs/operators';
-import { LatestVersionConfigPipe } from '../../pipes/public-api';
-import { GatewayConnectorVersionMappingUtil } from '../../utils/public-api';
+import { GatewayPortTooltipPipe, LatestVersionConfigPipe } from '../../pipes/public-api';
+import {
+  findConnectorsOnPort,
+  GatewayConnectorVersionMappingUtil,
+  getServerPort,
+  withConnectorName,
+  withServerPort,
+} from '../../utils/public-api';
 
 @Component({
   selector: 'tb-add-connector-dialog',
@@ -49,7 +58,9 @@ import { GatewayConnectorVersionMappingUtil } from '../../utils/public-api';
   standalone: true,
   imports: [
     SharedModule,
-    ReportStrategyVersionPipe
+    ReportStrategyVersionPipe,
+    GatewayPortTooltipPipe,
+    ErrorTooltipIconComponent,
   ]
 })
 export class AddConnectorDialogComponent
@@ -65,12 +76,15 @@ export class AddConnectorDialogComponent
 
   submitted = false;
 
+  readonly isCopy: boolean;
+  readonly portLimits = PortLimits;
+
   private destroy$ = new Subject<void>();
 
   constructor(protected store: Store<AppState>,
               protected router: Router,
               @Inject(MAT_DIALOG_DATA) public data: AddConnectorConfigData,
-              public dialogRef: MatDialogRef<AddConnectorDialogComponent, CreatedConnectorConfigData>,
+              public dialogRef: MatDialogRef<AddConnectorDialogComponent, CreatedConnectorConfigData | GatewayConnector>,
               private fb: FormBuilder,
               private isLatestVersionConfig: LatestVersionConfigPipe
   ) {
@@ -85,6 +99,18 @@ export class AddConnectorDialogComponent
       class: ['', []],
       key: ['auto', []],
     });
+    this.isCopy = !!data.connectorToCopy;
+    if (this.isCopy) {
+      this.prefillFromCopy(data.connectorToCopy);
+    }
+  }
+
+  get connectorsOnSamePort(): string[] {
+    const portControl = this.connectorForm.get('port');
+    if (!portControl) {
+      return [];
+    }
+    return findConnectorsOnPort(portControl.value, this.data.dataSourceData.map(({ value }) => value));
   }
 
   ngOnInit(): void {
@@ -107,6 +133,12 @@ export class AddConnectorDialogComponent
 
   add(): void {
     this.submitted = true;
+    if (this.isCopy) {
+      if (this.connectorForm.valid) {
+        this.dialogRef.close(this.buildCopy());
+      }
+      return;
+    }
     const value = this.connectorForm.getRawValue();
     if (value.useDefaults) {
       const defaultConfig = getDefaultConfig(value.type);
@@ -124,6 +156,28 @@ export class AddConnectorDialogComponent
     } else if (this.connectorForm.valid) {
       this.dialogRef.close(value);
     }
+  }
+
+  private prefillFromCopy(copy: GatewayConnector): void {
+    this.connectorForm.patchValue({
+      type: copy.type,
+      logLevel: copy.logLevel,
+      useDefaults: false,
+      sendDataOnlyOnChange: copy.sendDataOnlyOnChange ?? false,
+      class: copy.class ?? '',
+      key: copy.key ?? 'auto',
+    });
+    this.connectorForm.get('type').disable();
+    const port = getServerPort(copy);
+    if (port !== undefined) {
+      this.connectorForm.addControl('port', this.fb.control(port, [Validators.required, Validators.min(PortLimits.MIN), Validators.max(PortLimits.MAX)]));
+    }
+  }
+
+  private buildCopy(): GatewayConnector {
+    const { useDefaults, port, ...formValue } = this.connectorForm.getRawValue();
+    const copy = withConnectorName({ ...this.data.connectorToCopy, ...formValue }, formValue.name);
+    return port === undefined ? copy : withServerPort(copy, port);
   }
 
   private uniqNameRequired(): ValidatorFn {

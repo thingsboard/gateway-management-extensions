@@ -36,7 +36,7 @@
              name="value" formControlName="port" placeholder="{{ 'gateway.set' | translate }}"/>
       @let portControl = serverConfigFormGroup.get('port');
       @if ((portControl.hasError('required') || portControl.hasError('min') || portControl.hasError('max')) && portControl.touched) {
-        <tb-error-icon matSuffix [tooltipText]="(portControl | getGatewayPortTooltip) | translate"/>
+        <tb-error-icon matSuffix [tooltipText]="portControl.errors | getGatewayPortTooltip"/>
       }
     </mat-form-field>
   </div>

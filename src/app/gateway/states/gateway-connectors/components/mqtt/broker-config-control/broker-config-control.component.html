@@ -42,7 +42,7 @@
         <mat-icon matSuffix
           matTooltipPosition="above"
           matTooltipClass="tb-error-tooltip"
-          [matTooltip]="brokerConfigFormGroup.get('port') | getGatewayPortTooltip"
+          [matTooltip]="brokerConfigFormGroup.get('port').errors | getGatewayPortTooltip"
           class="tb-error">
           warning
         </mat-icon>
