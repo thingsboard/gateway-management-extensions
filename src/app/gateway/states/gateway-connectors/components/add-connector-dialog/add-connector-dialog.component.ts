@@ -46,6 +46,7 @@ import {
   findConnectorsOnPort,
   GatewayConnectorVersionMappingUtil,
   getServerPort,
+  withConnectorName,
   withServerPort,
 } from '../../utils/public-api';
 
@@ -175,7 +176,7 @@ export class AddConnectorDialogComponent
 
   private buildCopy(): GatewayConnector {
     const { useDefaults, port, ...formValue } = this.connectorForm.getRawValue();
-    const copy = { ...this.data.connectorToCopy, ...formValue };
+    const copy = withConnectorName({ ...this.data.connectorToCopy, ...formValue }, formValue.name);
     return port === undefined ? copy : withServerPort(copy, port);
   }
 

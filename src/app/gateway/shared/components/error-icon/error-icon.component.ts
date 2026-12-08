@@ -21,9 +21,10 @@ import { SharedModule } from '@shared/public-api';
   template: `
     <mat-icon
       matTooltipPosition="above"
-      matTooltipClass="tb-error-tooltip"
+      [matTooltipClass]="type === 'warning' ? 'gw-warning-tooltip' : 'tb-error-tooltip'"
       [matTooltip]="tooltipText"
-      class="tb-error"
+      [class.tb-error]="type === 'error'"
+      [class.gw-warning]="type === 'warning'"
     >
       warning
     </mat-icon>
@@ -42,8 +43,13 @@ import { SharedModule } from '@shared/public-api';
     mat-icon {
       font-size: 20px;
     }
+    .mat-icon.gw-warning {
+      color: var(--gw-warning-color);
+      pointer-events: auto;
+    }
   `]
 })
 export class ErrorTooltipIconComponent {
   @Input() tooltipText: string = '';
+  @Input() type: 'error' | 'warning' = 'error';
 }

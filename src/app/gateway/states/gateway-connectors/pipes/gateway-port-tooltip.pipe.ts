@@ -16,7 +16,7 @@
 
 import { Pipe, PipeTransform } from '@angular/core';
 import { PortLimits } from '../models/public-api';
-import { AbstractControl, ValidationErrors } from '@angular/forms';
+import { ValidationErrors } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 
 @Pipe({
@@ -27,11 +27,11 @@ export class GatewayPortTooltipPipe implements PipeTransform {
 
   constructor(private translate: TranslateService) {}
 
-  transform(portControl: AbstractControl, errors?: ValidationErrors | null): string {
-    if (portControl.hasError('required')) {
+  transform(errors: ValidationErrors | null): string {
+    if (errors?.['required']) {
       return this.translate.instant('gateway.port-required');
     }
-    if (portControl.hasError('min') || portControl.hasError('max')) {
+    if (errors?.['min'] || errors?.['max']) {
       return this.translate.instant('gateway.port-limits-error', {
         min: PortLimits.MIN,
         max: PortLimits.MAX,

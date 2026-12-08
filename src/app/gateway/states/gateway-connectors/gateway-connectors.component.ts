@@ -211,8 +211,8 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
     this.saveConnector(this.getUpdatedConnectorData(this.connectorForm.value), false);
   }
 
-  private saveConnector(connector: GatewayConnector, isNew = true): void {
-    const scope = (isNew || this.activeConnectors.includes(this.initialConnector.name))
+  private saveConnector(connector: GatewayConnector, isNew = true, saveAsDisabled = false): void {
+    const scope = !saveAsDisabled && (isNew || this.activeConnectors.includes(this.initialConnector.name))
       ? AttributeScope.SHARED_SCOPE
       : AttributeScope.SERVER_SCOPE;
 
@@ -549,10 +549,10 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
         switchMap(() => this.openAddConnectorDialog(connectorToCopy)),
         filter(Boolean),
       )
-      .subscribe(connector => this.addConnector(connector));
+      .subscribe(connector => this.addConnector(connector, !!connectorToCopy));
   }
 
-  private addConnector(connector: GatewayConnector): void {
+  private addConnector(connector: GatewayConnector, isCopy = false): void {
     if (!connector.configurationJson) {
       connector.configurationJson = {} as ConnectorBaseConfig;
     }
@@ -566,7 +566,7 @@ export class GatewayConnectorComponent extends PageComponent implements AfterVie
 
     this.setInitialConnectorValues(connector);
 
-    this.saveConnector(this.getUpdatedConnectorData(connector));
+    this.saveConnector(this.getUpdatedConnectorData(connector), true, isCopy);
 
     if (previousType === connector.type || !this.allowBasicConfig.has(connector.type)) {
       this.patchConnectorBasicConfig(connector.basicConfig);

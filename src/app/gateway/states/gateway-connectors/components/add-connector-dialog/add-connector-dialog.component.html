@@ -15,7 +15,7 @@
 -->
 <div [formGroup]="connectorForm" class="add-connector">
   <mat-toolbar color="primary">
-    <h2>{{ "gateway.add-connector" | translate}}</h2>
+    <h2>{{ (isCopy ? 'gateway.copy-connector' : 'gateway.add-connector') | translate }}</h2>
     <span class="flex-1"></span>
     <div [tb-help]="helpLinkId()"></div>
     <button mat-icon-button
@@ -64,15 +64,10 @@
             @let portControl = connectorForm.get('port');
             @let connectorsOnPort = connectorsOnSamePort;
             @if ((portControl.hasError('required') || portControl.hasError('min') || portControl.hasError('max')) && (portControl.touched || submitted)) {
-              <tb-error-icon matSuffix [tooltipText]="(portControl | getGatewayPortTooltip: portControl.errors) | translate"/>
+              <tb-error-icon matSuffix [tooltipText]="portControl.errors | getGatewayPortTooltip"/>
             } @else if (connectorsOnPort.length) {
-              <mat-icon matSuffix
-                        matTooltipPosition="above"
-                        matTooltipClass="gw-warning-tooltip"
-                        [matTooltip]="'gateway.connector-copy-port-in-use' | translate: { port: portControl.value, connectors: connectorsOnPort.join(', ') }"
-                        class="gw-warning">
-                warning
-              </mat-icon>
+              <tb-error-icon matSuffix type="warning"
+                             [tooltipText]="'gateway.connector-copy-port-in-use' | translate: { port: portControl.value, connectors: connectorsOnPort.join(', ') }"/>
             }
           </mat-form-field>
         </div>
