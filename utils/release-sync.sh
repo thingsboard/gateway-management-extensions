@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
 #
-# Merges master forward into release/4.4, builds both lines and opens the
-# pull requests, following CONTRIBUTING.md here and in the dist repository.
-#
-#   1. sync      master → release/4.4: merge branch + PR (optionally merged)
-#   2. build     master → dist rc-lts, release/4.4 → dist rc: build + PR each
-#   3. forward   dist rc-lts → rc merge-forward PR, keeping rc's build files
-#
-# Each phase is idempotent: if the target already contains the source (or the
-# dist branch already holds a build of that commit), it is skipped. All work is
-# done in temporary worktrees, so your checkouts are never touched.
-#
-# Written for macOS (bash 3.2, BSD tools) and Linux. Requires git, gh, jq, yarn.
+# Merges master forward into release/4.4, builds both lines and opens the pull
+# requests (see --help and CONTRIBUTING.md). Must run on macOS (bash 3.2, BSD
+# tools) and Linux. Requires git, gh, jq, yarn.
 
 set -euo pipefail
 
@@ -31,7 +22,6 @@ DIST_RC=rc
 JS_FILE=gateway-management-extension.js
 SBOM_FILE=gateway-management-extension.cdx.json
 
-# Files allowed to differ between master and release/4.4, with the reasons.
 ALLOWED_DIVERGENCE_FILE="$SCRIPT_DIR/allowed-divergence.txt"
 
 DRY_RUN=false
@@ -274,26 +264,37 @@ phase_sync() {
     return 0
   fi
 
-  local existing
-  existing=$(open_pr_url "$SRC_REPO" "$RC_BRANCH" "merge/master-into-4.4-")
+  # An open merge-forward PR is reused. If master has moved on since it was
+  # opened, master is merged into its branch, so merging it brings everything.
+  local existing existing_branch="" start="$dst" branch
+  existing=$(gh pr list -R "$SRC_REPO" --base "$RC_BRANCH" --state open --json url,headRefName \
+    --jq '[.[] | select(.headRefName | startswith("merge/master-into-4.4-"))][0] // empty | "\(.url) \(.headRefName)"')
   if [ -n "$existing" ]; then
-    warn "A merge-forward PR is already open: $existing"
-    SYNC_PR_URL="$existing"
-    return 0
+    existing_branch="${existing#* }"
+    existing="${existing%% *}"
+    git -C "$SRC_DIR" fetch -q "$REMOTE" "+refs/heads/$existing_branch:refs/remotes/$REMOTE/$existing_branch"
+    if git -C "$SRC_DIR" merge-base --is-ancestor "$src" "$REMOTE/$existing_branch"; then
+      success "A merge-forward PR with the latest $LTS_BRANCH is already open: $existing"
+      SYNC_PR_URL="$existing"
+      return 0
+    fi
+    warn "A merge-forward PR is open, but $LTS_BRANCH has moved on since: $existing — updating it"
+    branch="$existing_branch"
+    start="$REMOTE/$existing_branch"
+  else
+    branch="merge/master-into-4.4-$(date +%Y%m%d)"
+    # A branch from an earlier run that never got its PR: start a fresh one.
+    if remote_has_branch "$SRC_DIR" "$REMOTE" "$branch"; then
+      branch="$branch-$(date +%H%M)"
+    fi
   fi
 
-  local branch wt brings
-  branch="merge/master-into-4.4-$(date +%Y%m%d)"
-  # A branch from an earlier run that never got its PR: start a fresh one.
-  if remote_has_branch "$SRC_DIR" "$REMOTE" "$branch"; then
-    branch="$branch-$(date +%H%M)"
-  fi
-  wt="$TMP_ROOT/sync"
+  local wt="$TMP_ROOT/sync" brings
   brings=$(pr_list "$SRC_DIR" "$(git -C "$SRC_DIR" merge-base "$src" "$dst")" "$src" "")
   echo "  Brings in:"
   [ -z "$brings" ] || printf '%s\n' "$brings" | sed 's/^/    /'
 
-  add_worktree "$SRC_DIR" "$wt" --detach "$dst"
+  add_worktree "$SRC_DIR" "$wt" --detach "$start"
   if ! git -C "$wt" -c merge.autoStash=false merge --no-ff --no-edit "$src" -m "Merge master into $RC_BRANCH" >/dev/null 2>&1; then
     fail "Merge has conflicts:"
     wait_for_conflicts "$wt" "git add + git commit"
@@ -308,7 +309,7 @@ phase_sync() {
   if [ -n "$bad" ]; then
     fail "Files differ from $LTS_BRANCH that are not in the allowed list:"
     for file in $bad; do echo "    $file"; done
-    die "Make them match $LTS_BRANCH, or, if the difference is intended, add them to ALLOWED_DIVERGENCE and to the table in CONTRIBUTING.md"
+    die "Make them match $LTS_BRANCH, or, if the difference is intended, add them with the reason to $ALLOWED_DIVERGENCE_FILE"
   fi
   success "Only allowed files differ from $LTS_BRANCH"
 
@@ -334,14 +335,14 @@ phase_sync() {
     after=$(lint_errors "$wt" $(git -C "$wt" diff --name-only --diff-filter=AM "$dst" HEAD -- 'src/*.ts' 'src/*.html')) || lint_ok=false
     $lint_ok && new_lint=$(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sed -n 's/^> *//p' || true)
     if ! $lint_ok; then
-      warn "eslint did not run (see npx eslint in $wt with --keep); lint was not compared"
+      warn "eslint did not run, so lint was not compared (re-run with --keep, then run npx eslint in $wt)"
     elif [ -n "$new_lint" ]; then
       warn "New lint errors compared with $RC_BRANCH (count file rule):"
       printf '%s\n' "$new_lint" | sed 's/^/    /'
-      lint_note=$'\n\n`yarn lint` reports errors on the changed files that `'"$RC_BRANCH"'` does not have:\n\n```\n'"$new_lint"$'\n```'
+      lint_note=$'\n\n`eslint` reports errors on the changed files that `'"$RC_BRANCH"'` does not have:\n\n```\n'"$new_lint"$'\n```'
     else
       success "No new lint errors on the changed files"
-      lint_note=$'\n\n`yarn lint` shows no new errors on the changed files.'
+      lint_note=$'\n\n`eslint` shows no new errors on the changed files.'
     fi
   fi
 
@@ -352,8 +353,22 @@ $brings
 
 Only the allowed files differ from \`master\` (CONTRIBUTING.md).$verify_note$lint_note"
 
-  publish "$wt" "$REMOTE" "$SRC_REPO" "$branch" "$RC_BRANCH" "Merge master into $RC_BRANCH" "$body"
-  SYNC_PR_URL="$PR_URL"
+  if [ -z "$existing_branch" ]; then
+    publish "$wt" "$REMOTE" "$SRC_REPO" "$branch" "$RC_BRANCH" "Merge master into $RC_BRANCH" "$body"
+    SYNC_PR_URL="$PR_URL"
+    return 0
+  fi
+  SYNC_PR_URL="$existing"
+  if $DRY_RUN; then
+    dry "git push $REMOTE HEAD:refs/heads/$branch"
+    dry "gh pr edit $existing --body …"
+    printf '%s\n' "$body" | sed 's/^/    | /'
+    return 0
+  fi
+  confirm "Push the update to $branch and refresh the description of $existing?"
+  git -C "$wt" push -q "$REMOTE" "HEAD:refs/heads/$branch"
+  gh pr edit "$existing" --body "$body" >/dev/null || warn "Pushed, but could not update the description of $existing"
+  success "Updated $existing"
 }
 
 merge_sync_pr() {
@@ -379,6 +394,10 @@ merge_sync_pr() {
 # ─── Phase 2: builds → dist ───────────────────────────────────────────────────
 DIST_PR_LTS=""
 DIST_PR_RC=""
+
+set_dist_pr() { # <lts|rc> <url>
+  if [ "$1" = lts ]; then DIST_PR_LTS="$2"; else DIST_PR_RC="$2"; fi
+}
 
 build_line() { # <lts|rc>
   local line="$1" src_branch dist_branch marker marker_desc
@@ -413,7 +432,7 @@ build_line() { # <lts|rc>
   existing=$(open_pr_url "$DIST_REPO" "$dist_branch" "$build_branch")
   if [ -n "$existing" ]; then
     success "A PR with this build is already open: $existing"
-    [ "$line" = lts ] && DIST_PR_LTS="$existing" || DIST_PR_RC="$existing"
+    set_dist_pr "$line" "$existing"
     return 0
   fi
 
@@ -449,7 +468,7 @@ The matching \`$DIST_LTS\` build is in #${DIST_PR_LTS##*/}."
   # (its name has the commit): open the PR from it instead of building again.
   if ! $DRY_RUN && remote_has_branch "$DIST_DIR" "$DIST_REMOTE" "$build_branch"; then
     publish "$DIST_DIR" "$DIST_REMOTE" "$DIST_REPO" "$build_branch" "$dist_branch" "$title" "$body"
-    [ "$line" = lts ] && DIST_PR_LTS="$PR_URL" || DIST_PR_RC="$PR_URL"
+    set_dist_pr "$line" "$PR_URL"
     return 0
   fi
 
@@ -477,7 +496,7 @@ The matching \`$DIST_LTS\` build is in #${DIST_PR_LTS##*/}."
   git -C "$dwt" commit -q -m "$title"
 
   publish "$dwt" "$DIST_REMOTE" "$DIST_REPO" "$build_branch" "$dist_branch" "$title" "$body"
-  [ "$line" = lts ] && DIST_PR_LTS="$PR_URL" || DIST_PR_RC="$PR_URL"
+  set_dist_pr "$line" "$PR_URL"
 }
 
 # ─── Phase 3: dist rc-lts → rc ────────────────────────────────────────────────
@@ -560,6 +579,6 @@ if $DO_FORWARD; then
 fi
 
 info "Done"
-[ -z "$SYNC_PR_URL" ] || echo "  sync PR:      $SYNC_PR_URL"
+[ -z "$SYNC_PR_URL" ] || echo "  sync PR:     $SYNC_PR_URL"
 [ -z "$DIST_PR_LTS" ] || echo "  dist $DIST_LTS: $DIST_PR_LTS"
 [ -z "$DIST_PR_RC" ]  || echo "  dist $DIST_RC:     $DIST_PR_RC"

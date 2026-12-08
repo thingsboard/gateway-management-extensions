@@ -80,11 +80,9 @@ hand, to fifteen of the same files on both branches.
 
 ## What may differ between branches
 
-Everything under `src/` is expected to be identical across branches. Only the
-files in [`utils/allowed-divergence.txt`](utils/allowed-divergence.txt) may
-differ, each for the reason given there: Angular and ThingsBoard types versions,
-build configuration and tooling, the eslint generation, the ngx-translate API,
-and per-branch documentation. Anything else that diverges is a bug.
+Only the files in [`utils/allowed-divergence.txt`](utils/allowed-divergence.txt)
+may differ between the branches, each for the reason given there. Anything else
+that diverges is a bug.
 
 Before merging forward, compare against that list:
 
@@ -167,10 +165,12 @@ It runs in three phases:
 1. **sync.** Merges `master` into `release/4.4` on a
    `merge/master-into-4.4-<date>` branch. It checks that only the
    [allowed files](#what-may-differ-between-branches) differ, runs `yarn build`,
-   compares lint errors on the changed files with `release/4.4`, pushes the
-   branch and opens the pull request.
-   Skipped when `release/4.4` already contains `master`, or a merge-forward pull
-   request is already open.
+   compares eslint errors on the changed files with `release/4.4`, pushes the
+   branch and opens the pull request. If a merge-forward pull request is already
+   open but `master` has moved on since, it merges `master` into that pull
+   request's branch instead.
+   Skipped when `release/4.4` already contains `master`, or the open pull
+   request already contains it.
 2. **build.** Builds `master` for dist `rc-lts` and `release/4.4` for dist `rc`.
    It checks the Angular marker, that `ngDevMode` is absent, and that the SBOM
    version and SHA-256 match the build. Then it pushes a
@@ -184,13 +184,12 @@ It runs in three phases:
    Skipped when `rc` already contains `rc-lts`, or the merge would change no
    file (`rc-lts` has only build commits).
 
-Every phase is skipped once its work is done, so running the script again is
-safe. It works in temporary worktrees, so your checkouts stay as they are.
+Running the script again is safe. It works in temporary worktrees, so your
+checkouts stay as they are.
 Before every push or merge it asks for confirmation; `--yes` turns that off.
 
 If the merge into `release/4.4` conflicts, the script stops and waits for you
-to resolve the conflicts in the worktree it prints. It also stops if any file
-not listed in `utils/allowed-divergence.txt` differs from `master`.
+to resolve the conflicts in the worktree it prints.
 
 `--help` lists the other options.
 
