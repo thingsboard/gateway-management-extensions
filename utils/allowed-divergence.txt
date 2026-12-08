@@ -1,0 +1,25 @@
+# Files that may differ between master (Angular 18) and release/4.4 (Angular 20).
+# Anything else that differs is a bug. utils/release-sync.sh checks every
+# merge of master into release/4.4 against this list.
+#
+# One shell glob pattern per line; the rest of the line is the reason.
+
+package.json                                             Angular and ThingsBoard types versions
+yarn.lock                                                Angular and ThingsBoard types versions
+src/package.json                                         peer dependencies
+src/tsconfig.lib.json                                    peer dependencies
+patches/*                                                patch file names contain the Angular version
+angular.json                                             build configuration
+tsconfig.json                                            build configuration
+.eslintrc.json                                           eslint generations: .eslintrc.json (master) vs eslint.config.mjs (4.4)
+src/.eslintrc.json                                       eslint generations
+eslint.config.mjs                                        eslint generations
+src/eslint.config.mjs                                    eslint generations
+install.js                                               build tooling
+builders/package.json                                    build tooling
+builders/static-serve/index.ts                           build tooling
+builders/static-serve/index.js                           build tooling
+src/app/gateway/shared/models/gateway-locale.constant.ts ngx-translate 15 vs 17 API
+src/app/gateway/gateway-extension.module.ts              ngx-translate 15 vs 17 API
+README.md                                                per-branch documentation
+UPDATING.md                                              per-branch documentation
