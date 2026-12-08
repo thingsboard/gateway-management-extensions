@@ -69,6 +69,9 @@ gh pr create --base release/4.4
 Do this after every merged pull request, not once per release. The longer the
 branches stay apart, the more expensive the merge becomes.
 
+`utils/release-sync.sh` does this merge for you, together with the builds (see
+[Automating the merge and builds](#automating-the-merge-and-builds)).
+
 **Never apply the same change to both branches separately.** Cherry-picking a
 commit into `release/4.4` instead of merging makes every later merge conflict
 with itself, because git no longer sees the two sides as sharing that change.
@@ -77,24 +80,14 @@ hand, to fifteen of the same files on both branches.
 
 ## What may differ between branches
 
-Everything under `src/` is expected to be identical across branches. Only these
-files may differ; anything else that diverges is a bug:
+Only the files in [`utils/allowed-divergence.txt`](utils/allowed-divergence.txt)
+may differ between the branches, each for the reason given there. Anything else
+that diverges is a bug.
 
-| File | Reason |
-|---|---|
-| `package.json`, `yarn.lock` | Angular and ThingsBoard types versions |
-| `src/package.json`, `src/tsconfig.lib.json` | peer dependencies |
-| `patches/` | patch file names contain the Angular version |
-| `angular.json`, `tsconfig.json` | build configuration |
-| `.eslintrc.json` vs `eslint.config.mjs` | different eslint generations |
-| `install.js`, `builders/static-serve/index.ts` | build tooling |
-| `gateway-locale.constant.ts`, `gateway-extension.module.ts` | ngx-translate 15 vs 17 API |
-| `README.md`, `UPDATING.md` | per-branch documentation |
-
-Before merging forward, compare against this list:
+Before merging forward, compare against that list:
 
 ```bash
-git diff --name-only origin/master origin/release/4.4 -- src
+git diff --name-only origin/master origin/release/4.4
 ```
 
 Note that the new control flow (`@if` / `@for` / `@switch`), omitting
@@ -151,3 +144,61 @@ The two builds are not interchangeable. Never publish a `release/4.4` build to
 The dist repository's `CONTRIBUTING.md` describes the rest: how to check a
 build, the dashboard differences between the two lines, and how changes move
 from `rc-lts` to `rc` and on to the release branches.
+
+## Automating the merge and builds
+
+`utils/release-sync.sh` runs the steps above, from the merge forward to the dist
+pull requests. Run it from this repository after a pull request is merged into
+`master`:
+
+```bash
+./utils/release-sync.sh --dry-run   # show what it would do; push and open nothing
+./utils/release-sync.sh --merge     # also merge the pull requests it opens
+./utils/release-sync.sh --merge --forward   # and then merge dist rc-lts into rc
+```
+
+`--merge` merges the `release/4.4` pull request with a merge commit before the
+builds, so the `rc` build contains it, and squash-merges the dist build pull
+requests. Without it, the script leaves the pull requests for you to merge, and
+the `rc` build then lacks the new changes. It asks before building `rc` in that
+state.
+
+It runs in three phases:
+
+1. **sync.** Merges `master` into `release/4.4` on a
+   `merge/master-into-4.4-<date>` branch. It checks that only the
+   [allowed files](#what-may-differ-between-branches) differ, runs `yarn build`,
+   compares eslint errors on the changed files with `release/4.4`, pushes the
+   branch and opens the pull request. If a merge-forward pull request is already
+   open but `master` has moved on since, it merges `master` into that pull
+   request's branch instead.
+   Skipped when `release/4.4` already contains `master`, or the open pull
+   request already contains it.
+2. **build.** Builds `master` for dist `rc-lts` and `release/4.4` for dist `rc`.
+   It checks the Angular marker, that `ngDevMode` is absent, and that the SBOM
+   version and SHA-256 match the build. Then it pushes a
+   `build/<dist branch>-<sha>` branch to the dist repository and opens a pull
+   request.
+   Skipped when the dist branch already has the build of that commit, or a pull
+   request with it is already open. An open pull request with an older build of
+   the same dist branch is closed as superseded.
+3. **forward**, only with `--forward` or `--forward-only`. Merges dist `rc-lts`
+   into `rc`, keeping `rc`'s own `.js` and SBOM, and pushes the merge commit
+   straight to `rc`, without a pull request. It must stay a merge commit: after
+   a squash, `rc` no longer has `rc-lts` in its history, and every later forward
+   conflicts again. Run it after the `rc-lts` build pull request is merged.
+   Skipped when `rc` already contains `rc-lts`, or the merge would change no
+   file (`rc-lts` has only build commits).
+
+Running the script again is safe. It works in temporary worktrees, so your
+checkouts stay as they are.
+Before every push or merge it asks for confirmation; `--yes` turns that off.
+
+If the merge into `release/4.4` conflicts, the script stops and waits for you
+to resolve the conflicts in the worktree it prints.
+
+`--help` lists the other options.
+
+It needs `git`, `gh` (logged in), `jq` and `yarn`, and is written for macOS
+and Linux. It expects the dist repository to be checked out next to this one, at
+`../gateway-management-extensions-dist`; set `DIST_DIR` if yours is elsewhere.
