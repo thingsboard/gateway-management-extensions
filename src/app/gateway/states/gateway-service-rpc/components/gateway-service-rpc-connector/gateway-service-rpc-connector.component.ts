@@ -134,7 +134,7 @@ export class GatewayServiceRPCConnectorComponent implements OnInit, OnDestroy, C
         formGroup = this.fb.group({
           method: [null, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
           requestType: [null, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
-          requestTimeout: [null, [Validators.required, Validators.min(1), Validators.pattern(this.numbersOnlyPattern)]],
+          requestTimeout: [10, [Validators.required, Validators.min(1), Validators.pattern(this.numbersOnlyPattern)]],
           objectType: [null, []],
           identifier: [null, [Validators.required, Validators.min(1), Validators.pattern(this.numbersOnlyPattern)]],
           propertyId: [null, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]]
@@ -322,12 +322,16 @@ export class GatewayServiceRPCConnectorComponent implements OnInit, OnDestroy, C
           value.oid?.forEach(value => {
             this.addSNMPoid(value)
           })
-          const mappings = value.mappings ?? (value.method === SNMPMethods.MULTISET
-            ? value.oid?.map(oid => ({oid, type: SNMPMappingValueTypes.OCTETSTRING, value: null}))
+          const seedMappingsFromOid = !value.mappings && value.method === SNMPMethods.MULTISET && !!value.oid?.length;
+          const mappings = value.mappings ?? (seedMappingsFromOid
+            ? value.oid.map(oid => ({oid, type: SNMPMappingValueTypes.OCTETSTRING, value: null}))
             : null);
           mappings?.forEach(mapping => {
             this.addSNMPMapping(mapping)
           })
+          if (seedMappingsFromOid) {
+            this.commandForm.get('mappings').markAllAsTouched();
+          }
           delete value.oid;
           delete value.mappings;
           break;

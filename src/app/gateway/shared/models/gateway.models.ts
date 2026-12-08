@@ -149,7 +149,9 @@ export interface GatewayVersionedDefaultConfig {
   '3.5.2'?: GatewayConnector<ConnectorBaseConfig_v3_5_2>;
   '3.6'?: GatewayConnector<ConnectorBaseConfig_v3_6>;
   '3.6.2'?: GatewayConnector<ConnectorBaseConfig_v3_6_2>;
+  '3.7.2'?: GatewayConnector<ConnectorBaseConfig_v3_7_2>;
   '3.8.6'?: GatewayConnector;
+  '3.8.7'?: GatewayConnector;
 }
 
 export interface Attribute {

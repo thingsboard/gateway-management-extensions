@@ -1,152 +1,298 @@
 {
-  "host": "http://127.0.0.1:5000",
-  "SSLVerify": true,
-  "security": {
-    "type": "oauth2",
-    "tokenUrl": "http://127.0.0.1:5000/oauth2/token",
-    "clientId": "client_id",
-    "clientSecret": "client_secret",
-    "scope": "read write",
-    "clientAuthentication": "header",
-    "tokenPrefix": "Bearer",
-    "tokenRefreshRatio": 0.75,
-    "tokenRequestTimeout": 10,
-    "tokenRetryDelay": 10,
-    "defaultExpiresIn": 3600
-  },
-  "mapping": [
-    {
-      "url": "getdata",
-      "httpMethod": "GET",
-      "httpHeaders": {
-        "ACCEPT": "application/json"
-      },
-      "data": {
-        "name": "morpheus",
-        "job": "leader"
-      },
-      "allowRedirects": true,
-      "timeout": 0.5,
-      "scanPeriod": 5,
-      "dataUnpackExpression": "",
-      "converter": {
-        "type": "json",
-        "deviceNameJsonExpression": "SD8500",
-        "deviceTypeJsonExpression": "SD",
-        "attributes": [
-          {
-            "key": "serialNumber",
-            "type": "string",
-            "value": "${serial}"
-          }
-        ],
-        "telemetry": [
-          {
-            "key": "Maintainer",
-            "type": "string",
-            "value": "${Developer}"
-          },
-          {
-            "key": "combine",
-            "type": "string",
-            "value": "${Developer}:${hum}"
-          }
-        ]
-      }
+  "3.8.7": {
+    "host": "http://127.0.0.1:5000",
+    "SSLVerify": true,
+    "security": {
+      "type": "oauth2",
+      "tokenUrl": "http://127.0.0.1:5000/oauth2/token",
+      "clientId": "client_id",
+      "clientSecret": "client_secret",
+      "scope": "read write",
+      "clientAuthentication": "header",
+      "tokenPrefix": "Bearer",
+      "tokenRefreshRatio": 0.75,
+      "tokenRequestTimeout": 10,
+      "tokenRetryDelay": 10,
+      "defaultExpiresIn": 3600
     },
-    {
-      "url": "/devices",
-      "httpMethod": "GET",
-      "httpHeaders": {
-        "ACCEPT": "application/json"
-      },
-      "allowRedirects": true,
-      "timeout": 3.0,
-      "scanPeriod": 1800,
-      "subRequests": {
-        "cumPwr": {
-          "url": "/${id}/hist/values/ActiveEnergy/SUM13/3600?start=RELATIVE_-1HOUR&end=RELATIVE_-1HOUR&online=false&aggregate=false",
-          "processingFunction": "def process_data(data, key): return {key: float(data[\"values\"][0][\"avg\"])/1000.0}"
+    "mapping": [
+      {
+        "url": "getdata",
+        "httpMethod": "GET",
+        "httpHeaders": {
+          "ACCEPT": "application/json"
+        },
+        "data": {
+          "name": "morpheus",
+          "job": "leader"
+        },
+        "allowRedirects": true,
+        "timeout": 0.5,
+        "scanPeriod": 5,
+        "dataUnpackExpression": "",
+        "converter": {
+          "type": "json",
+          "deviceNameJsonExpression": "SD8500",
+          "deviceTypeJsonExpression": "SD",
+          "attributes": [
+            {
+              "key": "serialNumber",
+              "type": "string",
+              "value": "${serial}"
+            }
+          ],
+          "telemetry": [
+            {
+              "key": "Maintainer",
+              "type": "string",
+              "value": "${Developer}"
+            },
+            {
+              "key": "combine",
+              "type": "string",
+              "value": "${Developer}:${hum}"
+            }
+          ]
         }
       },
-      "converter": {
-        "type": "json",
-        "deviceNameJsonExpression": "${id}-${type}",
-        "deviceTypeJsonExpression": "GridVis",
-        "attributes": [
-          {
-            "key": "id",
-            "type": "int",
-            "value": "${id}"
-          },
-          {
-            "key": "type",
-            "type": "string",
-            "value": "${type}"
-          },
-          {
-            "key": "serialNr",
-            "type": "string",
-            "value": "${serialNr}"
-          },
-          {
-            "key": "name",
-            "type": "string",
-            "value": "${name}"
-          },
-          {
-            "key": "description",
-            "type": "string",
-            "value": "${description}"
+      {
+        "url": "/devices",
+        "httpMethod": "GET",
+        "httpHeaders": {
+          "ACCEPT": "application/json"
+        },
+        "allowRedirects": true,
+        "timeout": 3.0,
+        "scanPeriod": 1800,
+        "subRequests": {
+          "cumPwr": {
+            "url": "/${id}/hist/values/ActiveEnergy/SUM13/3600?start=RELATIVE_-1HOUR&end=RELATIVE_-1HOUR&online=false&aggregate=false",
+            "processingFunction": "def process_data(data, key): return {key: float(data[\"values\"][0][\"avg\"])/1000.0}"
           }
-        ],
-        "telemetry": [
-          {
-            "key": "cumPwr",
-            "type": "float",
-            "value": "${cumPwr}"
-          }
-        ]
+        },
+        "converter": {
+          "type": "json",
+          "deviceNameJsonExpression": "${id}-${type}",
+          "deviceTypeJsonExpression": "GridVis",
+          "attributes": [
+            {
+              "key": "id",
+              "type": "int",
+              "value": "${id}"
+            },
+            {
+              "key": "type",
+              "type": "string",
+              "value": "${type}"
+            },
+            {
+              "key": "serialNr",
+              "type": "string",
+              "value": "${serialNr}"
+            },
+            {
+              "key": "name",
+              "type": "string",
+              "value": "${name}"
+            },
+            {
+              "key": "description",
+              "type": "string",
+              "value": "${description}"
+            }
+          ],
+          "telemetry": [
+            {
+              "key": "cumPwr",
+              "type": "float",
+              "value": "${cumPwr}"
+            }
+          ]
+        }
       }
-    }
-  ],
-  "attributeUpdates": [
-    {
-      "httpMethod": "POST",
-      "httpHeaders": {
-        "Content-Type": "application/json"
+    ],
+    "attributeUpdates": [
+      {
+        "httpMethod": "POST",
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        },
+        "timeout": 0.5,
+        "allowRedirects": true,
+        "deviceNameFilter": "SD.*",
+        "attributeFilter": "send_data",
+        "requestUrlExpression": "sensor/${deviceName}/${attributeKey}",
+        "requestValueExpression": "{\"${attributeKey}\":\"${attributeValue}\"}"
+      }
+    ],
+    "serverSideRpc": [
+      {
+        "deviceNameFilter": ".*",
+        "methodFilter": "echo",
+        "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
+        "responseTimeout": 1,
+        "httpMethod": "GET",
+        "requestValueExpression": "${params}",
+        "responseValueExpression": "${temp}",
+        "timeout": 0.5,
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        }
       },
-      "timeout": 0.5,
-      "allowRedirects": true,
-      "deviceNameFilter": "SD.*",
-      "attributeFilter": "send_data",
-      "requestUrlExpression": "sensor/${deviceName}/${attributeKey}",
-      "requestValueExpression": "{\"${attributeKey}\":\"${attributeValue}\"}"
-    }
-  ],
-  "serverSideRpc": [
-    {
-      "deviceNameFilter": ".*",
-      "methodFilter": "echo",
-      "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
-      "responseTimeout": 1,
-      "httpMethod": "GET",
-      "requestValueExpression": "${params}",
-      "responseValueExpression": "${temp}",
-      "timeout": 0.5,
-      "httpHeaders": {
-        "Content-Type": "application/json"
+      {
+        "deviceNameFilter": ".*",
+        "methodFilter": "no-reply",
+        "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
+        "httpMethod": "POST",
+        "requestValueExpression": "${params}",
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        }
       }
+    ]
+  },
+  "legacy": {
+    "host": "http://127.0.0.1:5000",
+    "SSLVerify": true,
+    "security": {
+      "type": "basic",
+      "username": "user",
+      "password": "password"
     },
-    {
-      "deviceNameFilter": ".*",
-      "methodFilter": "no-reply",
-      "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
-      "httpMethod": "POST",
-      "requestValueExpression": "${params}",
-      "httpHeaders": {
-        "Content-Type": "application/json"
+    "mapping": [
+      {
+        "url": "getdata",
+        "httpMethod": "GET",
+        "httpHeaders": {
+          "ACCEPT": "application/json"
+        },
+        "data": {
+          "name": "morpheus",
+          "job": "leader"
+        },
+        "allowRedirects": true,
+        "timeout": 0.5,
+        "scanPeriod": 5,
+        "dataUnpackExpression": "",
+        "converter": {
+          "type": "json",
+          "deviceNameJsonExpression": "SD8500",
+          "deviceTypeJsonExpression": "SD",
+          "attributes": [
+            {
+              "key": "serialNumber",
+              "type": "string",
+              "value": "${serial}"
+            }
+          ],
+          "telemetry": [
+            {
+              "key": "Maintainer",
+              "type": "string",
+              "value": "${Developer}"
+            },
+            {
+              "key": "combine",
+              "type": "string",
+              "value": "${Developer}:${hum}"
+            }
+          ]
+        }
+      },
+      {
+        "url": "/devices",
+        "httpMethod": "GET",
+        "httpHeaders": {
+          "ACCEPT": "application/json"
+        },
+        "allowRedirects": true,
+        "timeout": 3.0,
+        "scanPeriod": 1800,
+        "subRequests": {
+          "cumPwr": {
+            "url": "/${id}/hist/values/ActiveEnergy/SUM13/3600?start=RELATIVE_-1HOUR&end=RELATIVE_-1HOUR&online=false&aggregate=false",
+            "processingFunction": "def process_data(data, key): return {key: float(data[\"values\"][0][\"avg\"])/1000.0}"
+          }
+        },
+        "converter": {
+          "type": "json",
+          "deviceNameJsonExpression": "${id}-${type}",
+          "deviceTypeJsonExpression": "GridVis",
+          "attributes": [
+            {
+              "key": "id",
+              "type": "int",
+              "value": "${id}"
+            },
+            {
+              "key": "type",
+              "type": "string",
+              "value": "${type}"
+            },
+            {
+              "key": "serialNr",
+              "type": "string",
+              "value": "${serialNr}"
+            },
+            {
+              "key": "name",
+              "type": "string",
+              "value": "${name}"
+            },
+            {
+              "key": "description",
+              "type": "string",
+              "value": "${description}"
+            }
+          ],
+          "telemetry": [
+            {
+              "key": "cumPwr",
+              "type": "float",
+              "value": "${cumPwr}"
+            }
+          ]
+        }
       }
-    }
-  ]
+    ],
+    "attributeUpdates": [
+      {
+        "httpMethod": "POST",
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        },
+        "timeout": 0.5,
+        "allowRedirects": true,
+        "deviceNameFilter": "SD.*",
+        "attributeFilter": "send_data",
+        "requestUrlExpression": "sensor/${deviceName}/${attributeKey}",
+        "requestValueExpression": "{\"${attributeKey}\":\"${attributeValue}\"}"
+      }
+    ],
+    "serverSideRpc": [
+      {
+        "deviceNameFilter": ".*",
+        "methodFilter": "echo",
+        "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
+        "responseTimeout": 1,
+        "httpMethod": "GET",
+        "requestValueExpression": "${params}",
+        "responseValueExpression": "${temp}",
+        "timeout": 0.5,
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        }
+      },
+      {
+        "deviceNameFilter": ".*",
+        "methodFilter": "no-reply",
+        "requestUrlExpression": "sensor/${deviceName}/request/${methodName}/${requestId}",
+        "httpMethod": "POST",
+        "requestValueExpression": "${params}",
+        "httpHeaders": {
+          "Content-Type": "application/json"
+        }
+      }
+    ]
+  }
 }
