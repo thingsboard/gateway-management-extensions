@@ -113,6 +113,8 @@
     "configuration": "Configuration",
     "add-connector": "Add connector",
     "delete-connector": "Delete connector",
+    "copy-connector": "Copy connector",
+    "connector-copy-port-in-use": "Port {{port}} is already used by: {{connectors}}. The connectors may conflict at runtime unless they bind to different hosts.",
     "connector-add": "Add new connector",
     "connector-enabled": "Enable connector",
     "connector-name": "Connector name",
@@ -403,7 +405,6 @@
       "http-method": "HTTP method",
       "on-error": "On error",
       "on-success": "On success",
-      "tries": "Tries",
       "http-headers": "HTTP headers",
       "allow-redirects": "Allow redirects",
       "request-url-expression": "Request URL expression",
@@ -413,6 +414,33 @@
         "default": "Default",
         "const": "Constant",
         "advanced": "Advanced"
+      },
+      "security-types": {
+        "oauth2": "OAuth2",
+        "cert": "Certificate"
+      },
+      "oauth2": {
+        "token-url": "Token URL",
+        "client-id": "Client ID",
+        "client-secret": "Client secret",
+        "token-settings": "Token settings",
+        "token-settings-hint": "optional, defaults shown",
+        "scope": "Scope",
+        "scope-placeholder": "Set, e.g. read write",
+        "client-authentication": "Client authentication",
+        "client-authentication-types": {
+          "header": "Header",
+          "body": "Body"
+        },
+        "token-prefix": "Token prefix",
+        "token-refresh-ratio": "Token refresh ratio",
+        "token-request-timeout": "Token request timeout",
+        "token-retry-delay": "Token retry delay",
+        "default-expires-in": "Default expires in"
+      },
+      "security-cert": {
+        "cert-path": "Certificate path",
+        "key-path": "Private key path"
       }
     },
     "rpc": {
@@ -432,7 +460,7 @@
       "address": "Address",
       "method": "Method",
       "requestType": "Request Type",
-      "requestTimeout": "Request Timeout",
+      "requestTimeout": "Request timeout (s)",
       "deviceName": "Device name",
       "loading-devices": "Loading devices...",
       "devices-load-error": "Failed to load devices",
@@ -511,6 +539,8 @@
       "read": "Read",
       "scan": "Scan",
       "oids": "OIDS",
+      "mappings": "Mappings",
+      "add-mapping": "Add mapping",
       "set": "Set",
       "multiset": "Multiset",
       "get": "Get",
@@ -538,7 +568,9 @@
       "rpc-connection": "RPC command"
     },
     "request-type": "Request type",
-    "request-timeout": "Request timeout (ms)",
+    "request-timeout": "Request timeout (s)",
+    "request-timeout-required": "Request timeout is required.",
+    "request-timeout-min": "Request timeout can not be less than 1.",
     "requests-mapping": "Requests mapping",
     "requests-mapping-hint": "MQTT Connector requests allows you to connect, disconnect, process attribute requests from the device, handle attribute updates on the server and RPC processing configuration.",
     "request-topic-expression": "Request topic expression",
@@ -908,8 +940,6 @@
         "method-filter-required": "Method filter is required.",
         "method-filter-pattern": "Method filter is not valid.",
         "scope-type": "Attribute scope on platform.",
-        "tries-min": "Request tries number should be greater than 0.",
-        "tries-pattern": "Request tries is invalid.",
         "http-methods-required": "HTTP methods are required.",
         "host": "Domain or IP address of the server.",
         "port": "Port on the server for listening clients connection.",
@@ -931,12 +961,37 @@
         "attribute-name-expression-required": "Attribute name expression is required.",
         "attribute-name-expression-pattern": "Attribute name expression is not valid.",
         "attribute-filter-required": "Attribute filter is required.",
-        "attribute-filter-pattern": "Attribute filter is not valid."
+        "attribute-filter-pattern": "Attribute filter is not valid.",
+        "oauth2": {
+          "token-url-required": "Token URL is required.",
+          "token-url-pattern": "Token URL is not valid.",
+          "client-id-required": "Client ID is required.",
+          "client-id-pattern": "Client ID is not valid.",
+          "client-secret-required": "Client secret is required.",
+          "scope": "Space-separated OAuth2 scopes to request. Leave empty to use the scopes assigned by the authorization server.",
+          "scope-pattern": "Scope is not valid.",
+          "client-authentication": "How client credentials are sent to the token endpoint: in the HTTP Basic Authorization header or in the request body.",
+          "token-prefix": "Prefix of the Authorization header value sent with the access token.",
+          "token-prefix-pattern": "Token prefix is not valid.",
+          "token-refresh-ratio": "Part of the token lifetime after which the token is refreshed.",
+          "token-refresh-ratio-range": "Token refresh ratio must be greater than 0 and less than or equal to 1.",
+          "token-request-timeout": "Timeout for the token request.",
+          "token-retry-delay": "Delay before retrying a failed token request.",
+          "default-expires-in": "Token lifetime used when the token response does not contain expires_in.",
+          "positive-number": "Value must be greater than 0."
+        },
+        "security-cert": {
+          "hint": "Paths to PEM files on the gateway host. The private key is not needed if it is in the certificate file. The certificate is sent only to URLs that start with https://.",
+          "cert-required": "Certificate path is required.",
+          "cert-pattern": "Certificate path is not valid.",
+          "key-pattern": "Private key path is not valid."
+        }
       },
       "socket": {
         "attribute-on-platform-required": "Attribute on platform is required",
         "attribute-requests-type": "The type of requested attribute can be “shared” or “client.“",
         "with-response": "Boolean flag that specifies whether to send a response back to platform.",
+        "method-processing": "“write” to send data to the device and “read” to read data from the device.",
         "key-telemetry": "Name for telemetry on platform.",
         "key-attribute": "Name for attribute on platform."
       },
@@ -979,7 +1034,7 @@
         "key-object-id": "Object id in the BACnet device.",
         "property-id": "Property id in the BACnet device.",
         "request-type": "“writeProperty” to write data and “readProperty” to read data.",
-        "request-timeout": "Timeout to wait the response from the BACnet device, milliseconds.",
+        "request-timeout": "Timeout to wait the response from the BACnet device, seconds.",
         "device-timeout": "Period of time when the connector will try to discover BACnet devices.",
         "network-number": "Identifier of the network segment."
       }

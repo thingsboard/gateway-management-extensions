@@ -61,8 +61,7 @@ export class SocketRpcParametersComponent extends ControlValueAccessorBaseAbstra
   protected initFormGroup(): FormGroup {
     return this.fb.group({
       methodRPC: [null, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
-      encoding: [SocketEncodings.UTF_8, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]],
-      withResponse: [false, []]
+      encoding: [SocketEncodings.UTF_8, [Validators.required, Validators.pattern(noLeadTrailSpacesRegex)]]
     });
   }
 }
