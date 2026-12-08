@@ -13,6 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+:root {
+  --gw-warning-color: #c76a00;
+}
+
 .gw-delete-icon-button {
   color: rgba(0, 0, 0, 0.54);
 }
@@ -36,6 +40,14 @@
 
 .see-example{
   display: flex;
+}
+
+.mat-mdc-tooltip.gw-warning-tooltip {
+  .mdc-tooltip__surface {
+    background-color: #fff4e0;
+    box-shadow: -2px 2px 4px 0px rgba(0, 0, 0, 0.2);
+    color: var(--gw-warning-color);
+  }
 }
 /***************
  * TAILWIND CSS

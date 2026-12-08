@@ -69,7 +69,7 @@
                   <mat-icon matSuffix
                     matTooltipPosition="above"
                     matTooltipClass="tb-error-tooltip"
-                    [matTooltip]="slaveConfigFormGroup.get('port') | getGatewayPortTooltip"
+                    [matTooltip]="slaveConfigFormGroup.get('port').errors | getGatewayPortTooltip"
                     class="tb-error">
                     warning
                   </mat-icon>

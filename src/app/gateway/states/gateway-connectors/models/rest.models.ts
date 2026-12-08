@@ -70,15 +70,110 @@ export const RestRequestTypeFieldsMap = new Map<RestRequestType | 'all', string[
     [RestRequestType.ATTRIBUTE_REQUEST, ['HTTPMethods', 'endpoint', 'type', 'deviceNameExpression', 'attributeNameExpression']],
     [
       RestRequestType.ATTRIBUTE_UPDATE,
-      ['HTTPMethod', 'SSLVerify', 'deviceNameFilter', 'attributeFilter', 'requestUrlExpression', 'valueExpression', 'httpHeaders', 'tries', 'allowRedirects']
+      ['HTTPMethod', 'SSLVerify', 'deviceNameFilter', 'attributeFilter', 'requestUrlExpression', 'valueExpression', 'httpHeaders', 'allowRedirects']
     ],
     [
       RestRequestType.SERVER_SIDE_RPC,
-      ['HTTPMethod', 'deviceNameFilter', 'methodFilter', 'requestUrlExpression', 'valueExpression', 'responseTimeout', 'httpHeaders', 'tries']
+      ['HTTPMethod', 'SSLVerify', 'deviceNameFilter', 'methodFilter', 'requestUrlExpression', 'valueExpression', 'httpHeaders']
     ],
     ['all', ['requestType', 'timeout', 'security']]
   ]
 );
+
+export enum RestRequestSecurityType {
+  ANONYMOUS = 'anonymous',
+  BASIC = 'basic',
+  OAUTH2 = 'oauth2',
+  CERT = 'cert'
+}
+
+export const RestRequestSecurityTypeTranslationsMap = new Map<RestRequestSecurityType, string>(
+  [
+    [RestRequestSecurityType.ANONYMOUS, 'gateway.broker.security-types.anonymous'],
+    [RestRequestSecurityType.BASIC, 'gateway.broker.security-types.basic'],
+    [RestRequestSecurityType.OAUTH2, 'gateway.rest.security-types.oauth2'],
+    [RestRequestSecurityType.CERT, 'gateway.rest.security-types.cert'],
+  ]
+);
+
+export const RestRequestSecurityTypesByRequestType = new Map<RestRequestType, RestRequestSecurityType[]>(
+  [
+    [RestRequestType.ATTRIBUTE_REQUEST, [RestRequestSecurityType.ANONYMOUS, RestRequestSecurityType.BASIC]],
+    [RestRequestType.ATTRIBUTE_UPDATE, Object.values(RestRequestSecurityType) as RestRequestSecurityType[]],
+    [RestRequestType.SERVER_SIDE_RPC, Object.values(RestRequestSecurityType) as RestRequestSecurityType[]],
+  ]
+);
+
+export enum RestOAuth2ClientAuthentication {
+  HEADER = 'header',
+  BODY = 'body'
+}
+
+export const RestOAuth2ClientAuthenticationTranslationsMap = new Map<RestOAuth2ClientAuthentication, string>(
+  [
+    [RestOAuth2ClientAuthentication.HEADER, 'gateway.rest.oauth2.client-authentication-types.header'],
+    [RestOAuth2ClientAuthentication.BODY, 'gateway.rest.oauth2.client-authentication-types.body'],
+  ]
+);
+
+export const RestRequestOAuth2RequiredFields = ['tokenUrl', 'clientId', 'clientSecret'];
+
+export const RestRequestOAuth2OptionalFields = [
+  'scope', 'clientAuthentication', 'tokenPrefix', 'tokenRefreshRatio', 'tokenRequestTimeout', 'tokenRetryDelay', 'defaultExpiresIn'
+];
+
+export const RestRequestSecurityTypeFieldsMap = new Map<RestRequestSecurityType, string[]>(
+  [
+    [RestRequestSecurityType.ANONYMOUS, []],
+    [RestRequestSecurityType.BASIC, ['username', 'password']],
+    [RestRequestSecurityType.OAUTH2, [...RestRequestOAuth2RequiredFields, ...RestRequestOAuth2OptionalFields]],
+    [RestRequestSecurityType.CERT, ['cert', 'key']],
+  ]
+);
+
+export const RestOAuth2SecurityDefaults = {
+  clientAuthentication: RestOAuth2ClientAuthentication.HEADER,
+  tokenPrefix: 'Bearer',
+  tokenRefreshRatio: 0.75,
+  tokenRequestTimeout: 10,
+  tokenRetryDelay: 10,
+};
+
+export interface RestRequestAnonymousSecurity {
+  type: RestRequestSecurityType.ANONYMOUS;
+}
+
+export interface RestRequestBasicSecurity {
+  type: RestRequestSecurityType.BASIC;
+  username: string;
+  password?: string;
+}
+
+export interface RestRequestOAuth2Security {
+  type: RestRequestSecurityType.OAUTH2;
+  tokenUrl: string;
+  clientId: string;
+  clientSecret: string;
+  scope?: string;
+  clientAuthentication?: RestOAuth2ClientAuthentication;
+  tokenPrefix?: string;
+  tokenRefreshRatio?: number;
+  tokenRequestTimeout?: number;
+  tokenRetryDelay?: number;
+  defaultExpiresIn?: number;
+}
+
+export interface RestRequestCertSecurity {
+  type: RestRequestSecurityType.CERT;
+  cert: string;
+  key?: string;
+}
+
+export type RestRequestSecurity =
+  RestRequestAnonymousSecurity
+  | RestRequestBasicSecurity
+  | RestRequestOAuth2Security
+  | RestRequestCertSecurity;
 
 export type RestBasicConfig = RestBasicConfig_v3_7_2 | RestLegacyBasicConfig;
 
@@ -95,7 +190,7 @@ export interface RestAttributeRequest {
   endpoint: string;
   type: RestRequestsScopeType;
   HTTPMethods: HTTPMethods[];
-  security: ConnectorSecurity;
+  security: RestRequestSecurity;
   timeout: number;
   deviceNameExpression: string;
   attributeNameExpression: string;
@@ -126,12 +221,11 @@ export interface RestLegacyConverter extends Omit<RestConverter, 'deviceInfo'>{
 
 export interface RestAttributeUpdate {
   requestType?: RestRequestType;
-  HTTPMethods: HTTPMethods[];
+  HTTPMethod: HTTPMethods;
   SSLVerify: boolean;
   httpHeaders?: Record<string, string>;
-  security: ConnectorSecurity;
+  security: RestRequestSecurity;
   timeout: number;
-  tries: number;
   allowRedirects: boolean;
   deviceNameFilter: string;
   attributeFilter: string;
@@ -141,14 +235,14 @@ export interface RestAttributeUpdate {
 
 export interface RestServerSideRpc {
   requestType?: RestRequestType;
-  HTTPMethods: HTTPMethods[];
-  security: ConnectorSecurity;
+  HTTPMethod: HTTPMethods;
+  SSLVerify?: boolean;
+  security: RestRequestSecurity;
   deviceNameFilter: string;
   methodFilter: string;
   requestUrlExpression: string;
   valueExpression: string;
   timeout: number;
-  tries: number;
   httpHeaders?: Record<string, string>;
 }
 
@@ -212,5 +306,6 @@ export interface RestMappingInfo<Mapping = RestMapping> {
   buttonTitle: string;
   withReportStrategy: boolean;
   defaultRequestUrl?: string;
+  withOAuth2Security?: boolean;
 }
 
