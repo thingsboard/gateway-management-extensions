@@ -33,6 +33,8 @@ import {
 } from '../../../models/public-api';
 import { ControlValueAccessorBaseAbstract } from '../../../../../shared/abstract/public-api';
 
+export const BacnetDefaultRequestTimeout = 10;
+
 @Component({
   selector: 'tb-bacnet-device-data-key',
   templateUrl: './bacnet-device-data-key.component.html',
@@ -87,7 +89,7 @@ export class BacnetDeviceDataKeyComponent extends ControlValueAccessorBaseAbstra
       objectType: [BacnetKeyObjectType.analogOutput],
       objectId: [0, [Validators.required]],
       propertyId: [BacnetPropertyId.presentValue],
-      requestTimeout: [{ value: 0, disabled: this.keyType !== BacnetDeviceKeysType.RPC_METHODS }],
+      requestTimeout: [{ value: BacnetDefaultRequestTimeout, disabled: this.keyType !== BacnetDeviceKeysType.RPC_METHODS }, [Validators.required, Validators.min(1)]],
       requestType: [{ value: BacnetRequestType.Write, disabled: this.keyType !== BacnetDeviceKeysType.RPC_METHODS }],
       reportStrategy: [{ value: null, disabled: this.isReportStrategyDisabled()}],
     });

@@ -27,6 +27,9 @@ import {
   ConnectorBaseConfig,
   ConnectorType,
   GatewayConnector,
+  GatewayVersion,
+  GatewayVersionedDefaultConfig,
+  getDefaultConfig,
 } from '../../../shared/models/public-api';
 import {
   MqttVersionProcessor,
@@ -59,15 +62,39 @@ export abstract class GatewayConnectorVersionMappingUtil {
     }
   }
 
+  static getDefaultConfigByVersion(type: ConnectorType, gatewayVersion: string): GatewayVersionedDefaultConfig | GatewayConnector {
+    const defaultConfig = getDefaultConfig(type);
+    const parsedGatewayVersion = this.parseVersion(gatewayVersion);
+    const matchingVersion = Object.keys(defaultConfig)
+      .filter(key => /^\d+(\.\d+)*$/.test(key) && this.parseVersion(key) <= parsedGatewayVersion)
+      .sort((a, b) => this.parseVersion(b) - this.parseVersion(a))[0];
+    return defaultConfig[matchingVersion ?? GatewayVersion.Legacy] ?? defaultConfig;
+  }
+
   static parseVersion(version: string | number): number {
-    if (isNumber(version)) return version as number;
-
-    if (isString(version)) {
-      const [major, minor = '0', patch = '0'] = (version as string).split('.');
-      return parseFloat(`${major}.${minor}${patch.slice(0, 1)}`);
+    const versionString = isNumber(version) ? String(version) : isString(version) ? (version as string).trim() : '';
+    const numericPrefix = versionString.match(/^\d+(\.\d+)*/);
+    if (!numericPrefix) {
+      return 0;
     }
+    const [major = 0, minor = 0, patch = 0] = numericPrefix[0].split('.').map(part => parseInt(part, 10));
+    return major * 1_000_000 + minor * 1_000 + patch;
+  }
 
-    return 0;
+  static isVersionBefore(gatewayVersion: string, version: GatewayVersion): boolean {
+    return this.parseVersion(gatewayVersion) < this.parseVersion(version);
+  }
+
+  static isVersionAtLeast(gatewayVersion: string, version: GatewayVersion): boolean {
+    return !this.isVersionBefore(gatewayVersion, version);
+  }
+
+  static isBefore386(gatewayVersion: string): boolean {
+    return this.isVersionBefore(gatewayVersion, GatewayVersion.v3_8_6);
+  }
+
+  static isAtLeast387(gatewayVersion: string): boolean {
+    return this.isVersionAtLeast(gatewayVersion, GatewayVersion.v3_8_7);
   }
 
   static cleanUpConfigBaseInfo(config: ConnectorBaseConfig): ConnectorBaseConfig {

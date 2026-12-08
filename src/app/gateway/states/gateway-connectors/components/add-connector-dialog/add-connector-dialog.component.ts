@@ -26,7 +26,6 @@ import {
   GatewayLogLevel,
   GatewayVersion,
   noLeadTrailSpacesRegex,
-  getDefaultConfig,
   ReportStrategyVersionPipe,
   ConnectorsTypesByVersion,
   ErrorTooltipIconComponent,
@@ -35,13 +34,12 @@ import {
 import {
   AddConnectorConfigData,
   CreatedConnectorConfigData,
-  GatewayConnectorConfigVersionMap,
   PortLimits,
 } from '../../models/public-api';
 import { Subject } from 'rxjs';
 import { AppState } from '@core/public-api';
 import { takeUntil, tap } from 'rxjs/operators';
-import { GatewayPortTooltipPipe, LatestVersionConfigPipe } from '../../pipes/public-api';
+import { GatewayPortTooltipPipe } from '../../pipes/public-api';
 import {
   findConnectorsOnPort,
   GatewayConnectorVersionMappingUtil,
@@ -54,7 +52,6 @@ import {
   selector: 'tb-add-connector-dialog',
   templateUrl: './add-connector-dialog.component.html',
   styleUrls: ['./add-connector-dialog.component.scss'],
-  providers: [LatestVersionConfigPipe],
   standalone: true,
   imports: [
     SharedModule,
@@ -85,8 +82,7 @@ export class AddConnectorDialogComponent
               protected router: Router,
               @Inject(MAT_DIALOG_DATA) public data: AddConnectorConfigData,
               public dialogRef: MatDialogRef<AddConnectorDialogComponent, CreatedConnectorConfigData | GatewayConnector>,
-              private fb: FormBuilder,
-              private isLatestVersionConfig: LatestVersionConfigPipe
+              private fb: FormBuilder
   ) {
     super(store, router, dialogRef);
     this.updateConnectorTypesByVersion();
@@ -141,15 +137,11 @@ export class AddConnectorDialogComponent
     }
     const value = this.connectorForm.getRawValue();
     if (value.useDefaults) {
-      const defaultConfig = getDefaultConfig(value.type);
       const gatewayVersion = this.data.gatewayVersion;
       if (gatewayVersion) {
         value.configVersion = gatewayVersion;
       }
-      value.configurationJson = (this.isLatestVersionConfig.transform(gatewayVersion, value.type)
-          ? defaultConfig[GatewayConnectorConfigVersionMap.get(value.type)]
-          : defaultConfig[GatewayVersion.Legacy])
-        ?? defaultConfig;
+      value.configurationJson = GatewayConnectorVersionMappingUtil.getDefaultConfigByVersion(value.type, gatewayVersion);
       if (this.connectorForm.valid) {
         this.dialogRef.close(value);
       }

@@ -247,12 +247,14 @@
               @if (connectorForm.get('configVersion').value | isLatestVersionConfig : ConnectorType.SOCKET) {
                 <tb-socket-basic-config
                   formControlName="basicConfig"
+                  [withRpcResponse]="socketRpcWithResponse"
                   [generalTabContent]="generalTabContent"
                   (initialized)="basicConfigInitSubject.next()"
                 />
               } @else {
                 <tb-socket-legacy-basic-config
                   formControlName="basicConfig"
+                  [withRpcResponse]="socketRpcWithResponse"
                   (initialized)="basicConfigInitSubject.next()"
                   [generalTabContent]="generalTabContent"
                 />
@@ -283,6 +285,7 @@
                   [generalTabContent]="generalTabContent"
                   (initialized)="basicConfigInitSubject.next()"
                   [withReportStrategy]="connectorForm.get('configVersion').value | withReportStrategy"
+                  [withOAuth2Security]="restOAuth2Security"
                 />
               } @else {
                 <tb-rest-legacy-basic-config
@@ -291,6 +294,7 @@
                   (initialized)="basicConfigInitSubject.next()"
                   [generalTabContent]="generalTabContent"
                   [withReportStrategy]="connectorForm.get('configVersion').value | withReportStrategy"
+                  [withOAuth2Security]="restOAuth2Security"
                 />
               }
             }

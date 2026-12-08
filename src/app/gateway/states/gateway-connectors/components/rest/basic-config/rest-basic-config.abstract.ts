@@ -14,7 +14,7 @@
 /// limitations under the License.
 ///
 
-import { Directive } from '@angular/core';
+import { booleanAttribute, Directive, Input } from '@angular/core';
 import { FormGroup } from '@angular/forms';
 import {
   RestBasicConfig_v3_7_2,
@@ -28,6 +28,8 @@ import { GatewayConnectorBasicConfigDirective } from '../../../abstract/public-a
 @Directive()
 export abstract class RestBasicConfigAbstract<BasicConfig>
   extends GatewayConnectorBasicConfigDirective<RestBasicConfig_v3_7_2, BasicConfig> {
+
+  @Input({ transform: booleanAttribute }) withOAuth2Security = false;
 
   defaultRequestUrl: string;
 
