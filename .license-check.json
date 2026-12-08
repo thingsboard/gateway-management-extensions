@@ -23,7 +23,7 @@
         "prepend": " * "
       }
     },
-    "sh|txt": {
+    "sh": {
       "prepend": "#",
       "append": "#",
       "eachLine": {
@@ -39,7 +39,8 @@
     ".**/**",
     "node_modules/**",
     "target/**",
-    "patches/**"
+    "patches/**",
+    "utils/*.txt"
   ],
   "defaultFormat": {
     "prepend": "/*",
