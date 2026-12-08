@@ -153,12 +153,15 @@ pull requests. Run it from this repository after a pull request is merged into
 
 ```bash
 ./utils/release-sync.sh --dry-run   # show what it would do; push and open nothing
-./utils/release-sync.sh --merge     # open and merge the release/4.4 pull request, then the builds
+./utils/release-sync.sh --merge     # also merge the pull requests it opens
+./utils/release-sync.sh --merge --forward   # and then merge dist rc-lts into rc
 ```
 
-Without `--merge`, the script opens the `release/4.4` pull request but leaves it
-for you to merge, and the `rc` build then lacks the new changes. It asks before
-building `rc` in that state.
+`--merge` merges the `release/4.4` pull request with a merge commit before the
+builds, so the `rc` build contains it, and squash-merges the dist build pull
+requests. Without it, the script leaves the pull requests for you to merge, and
+the `rc` build then lacks the new changes. It asks before building `rc` in that
+state.
 
 It runs in three phases:
 
@@ -177,10 +180,13 @@ It runs in three phases:
    `build/<dist branch>-<sha>` branch to the dist repository and opens a pull
    request.
    Skipped when the dist branch already has the build of that commit, or a pull
-   request with it is already open.
+   request with it is already open. An open pull request with an older build of
+   the same dist branch is closed as superseded.
 3. **forward**, only with `--forward` or `--forward-only`. Merges dist `rc-lts`
-   into `rc`, keeping `rc`'s own `.js` and SBOM, and opens a pull request. Run it
-   after the `rc-lts` build pull request is merged.
+   into `rc`, keeping `rc`'s own `.js` and SBOM, and pushes the merge commit
+   straight to `rc`, without a pull request. It must stay a merge commit: after
+   a squash, `rc` no longer has `rc-lts` in its history, and every later forward
+   conflicts again. Run it after the `rc-lts` build pull request is merged.
    Skipped when `rc` already contains `rc-lts`, or the merge would change no
    file (`rc-lts` has only build commits).
 

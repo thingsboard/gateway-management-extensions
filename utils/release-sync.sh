@@ -26,13 +26,14 @@ ALLOWED_DIVERGENCE_FILE="$SCRIPT_DIR/allowed-divergence.txt"
 
 DRY_RUN=false
 AUTO_YES=false
-MERGE_SYNC_PR=false
+MERGE_PRS=false
 VERIFY=true
 KEEP=false
 DO_SYNC=true
 DO_BUILD=true
 DO_FORWARD=false
 ONLY_LINE=""
+FORWARD_SHA=""
 
 # ─── Colors ───────────────────────────────────────────────────────────────────
 if [ -t 1 ]; then
@@ -61,15 +62,18 @@ Phases (sync and build run by default):
            then push a build/<dist branch>-<sha> branch and open a PR in the dist repository.
            A line is skipped when the dist branch already has that commit's build.
   forward  Merge dist $DIST_LTS into $DIST_RC, keeping $DIST_RC's .js and SBOM, and
-           open a PR. Run it after the $DIST_LTS build PR is merged.
+           push the merge commit straight to $DIST_RC, without a PR. Run it
+           after the $DIST_LTS build PR is merged.
 
 Options:
-  --merge            Merge the sync PR (merge commit, never squash) before
-                     building, so the $DIST_RC build contains it. Asks first unless --yes.
+  --merge            Also merge the PRs, asking first unless --yes: the sync PR
+                     (merge commit) before building, so the $DIST_RC build contains
+                     it, then the dist build PRs (squash).
   --only lts|rc      Build only one line.
   --skip-sync        Skip the sync phase.
   --skip-build       Skip the build phase.
-  --forward          Also run the forward phase (dist $DIST_LTS → $DIST_RC).
+  --forward          Also run the forward phase (dist $DIST_LTS → $DIST_RC), after
+                     the builds.
   --forward-only     Run only the forward phase.
   --no-verify        Do not build/lint the sync merge before pushing it.
   --keep             Keep the temporary worktrees (their paths are printed).
@@ -90,7 +94,7 @@ while [ $# -gt 0 ]; do
     --help|-h) usage ;;
     --dry-run) DRY_RUN=true ;;
     --yes|-y) AUTO_YES=true ;;
-    --merge) MERGE_SYNC_PR=true ;;
+    --merge) MERGE_PRS=true ;;
     --only)
       shift
       case "${1:-}" in lts|rc) ONLY_LINE="$1" ;; *) die "--only takes lts or rc" ;; esac ;;
@@ -186,10 +190,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# open_pr_url <gh repo> <base> <head branch prefix>: an open PR from a branch with that prefix
-open_pr_url() {
+# open_pr <gh repo> <base> <head branch prefix>: "url branch" of an open PR
+# from a branch with that prefix, or nothing
+open_pr() {
   gh pr list -R "$1" --base "$2" --state open --json url,headRefName \
-    --jq "[.[] | select(.headRefName | startswith(\"$3\"))][0].url // empty"
+    --jq "[.[] | select(.headRefName | startswith(\"$3\"))][0] // empty | \"\\(.url) \\(.headRefName)\""
+}
+
+open_pr_url() { # <gh repo> <base> <head branch prefix>
+  local pr
+  pr=$(open_pr "$@")
+  printf '%s' "${pr%% *}"
 }
 
 remote_has_branch() { # <repo dir> <remote> <branch>
@@ -267,8 +278,7 @@ phase_sync() {
   # An open merge-forward PR is reused. If master has moved on since it was
   # opened, master is merged into its branch, so merging it brings everything.
   local existing existing_branch="" start="$dst" branch
-  existing=$(gh pr list -R "$SRC_REPO" --base "$RC_BRANCH" --state open --json url,headRefName \
-    --jq '[.[] | select(.headRefName | startswith("merge/master-into-4.4-"))][0] // empty | "\(.url) \(.headRefName)"')
+  existing=$(open_pr "$SRC_REPO" "$RC_BRANCH" "merge/master-into-4.4-")
   if [ -n "$existing" ]; then
     existing_branch="${existing#* }"
     existing="${existing%% *}"
@@ -371,24 +381,41 @@ Only the allowed files differ from \`master\` (CONTRIBUTING.md).$verify_note$lin
   success "Updated $existing"
 }
 
-merge_sync_pr() {
-  [ -n "$SYNC_PR_URL" ] || return 0
+# merge_pr <url> <merge|squash> <subject> <repo dir> <remote>
+# Merges a PR once GitHub has computed that it can, then fetches.
+merge_pr() {
+  local url="$1" method="$2" subject="$3" repo="$4" remote="$5" state="" i
   if $DRY_RUN; then
-    dry "gh pr merge $SYNC_PR_URL --merge"
+    dry "gh pr merge $url --$method --subject \"$subject\""
     return 0
   fi
-  info "Merging $SYNC_PR_URL (merge commit)"
-  local state i
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    state=$(gh pr view "$SYNC_PR_URL" --json mergeable --jq .mergeable)
+    state=$(gh pr view "$url" --json mergeable --jq .mergeable)
     [ "$state" != "UNKNOWN" ] && break
     sleep 5
   done
-  [ "$state" = "MERGEABLE" ] || die "PR is not mergeable ($state): $SYNC_PR_URL"
-  confirm "Merge $SYNC_PR_URL with a merge commit?"
-  gh pr merge "$SYNC_PR_URL" --merge --subject "Merge master into $RC_BRANCH (#${SYNC_PR_URL##*/})" >/dev/null
-  git -C "$SRC_DIR" fetch -q "$REMOTE"
-  success "Merged: $(git -C "$SRC_DIR" log -1 --format='%h %s' "$REMOTE/$RC_BRANCH")"
+  [ "$state" = "MERGEABLE" ] || die "PR is not mergeable ($state): $url"
+  confirm "Merge $url ($method)?"
+  gh pr merge "$url" "--$method" --subject "$subject" >/dev/null || die "gh pr merge failed: $url"
+  git -C "$repo" fetch -q "$remote"
+  success "Merged $url"
+}
+
+# supersede_builds <dist branch> <current build branch> <current PR url>
+# Closes older open build PRs for the same dist branch: they would conflict
+# with the current one, which already includes their changes.
+supersede_builds() {
+  local dist_branch="$1" current="$2" url="$3" old
+  for old in $(gh pr list -R "$DIST_REPO" --base "$dist_branch" --state open --json url,headRefName \
+      --jq ".[] | select(.headRefName | startswith(\"build/$dist_branch-\")) | select(.headRefName != \"$current\") | .url"); do
+    if $DRY_RUN; then
+      dry "gh pr close $old --delete-branch (superseded by $current)"
+      continue
+    fi
+    confirm "Close $old, superseded by ${url:-$current}?"
+    gh pr close "$old" --comment "Superseded by ${url:-$current}." --delete-branch >/dev/null
+    success "Closed $old"
+  done
 }
 
 # ─── Phase 2: builds → dist ───────────────────────────────────────────────────
@@ -429,10 +456,12 @@ build_line() { # <lts|rc>
     return 0
   fi
   local build_branch="build/$dist_branch-$short" existing
+  local title="Updated build from gateway-management-extensions $src_branch ($short)"
   existing=$(open_pr_url "$DIST_REPO" "$dist_branch" "$build_branch")
   if [ -n "$existing" ]; then
     success "A PR with this build is already open: $existing"
     set_dist_pr "$line" "$existing"
+    finish_build "$dist_branch" "$build_branch" "$existing" "$title"
     return 0
   fi
 
@@ -445,7 +474,6 @@ build_line() { # <lts|rc>
     printf '%s\n' "$changes" | sed 's/^/    /'
   fi
 
-  local title="Updated build from gateway-management-extensions $src_branch ($short)"
   local body
   body="Build of gateway-management-extensions \`$src_branch\` at $short.${changes:+ It adds:
 
@@ -469,6 +497,7 @@ The matching \`$DIST_LTS\` build is in #${DIST_PR_LTS##*/}."
   if ! $DRY_RUN && remote_has_branch "$DIST_DIR" "$DIST_REMOTE" "$build_branch"; then
     publish "$DIST_DIR" "$DIST_REMOTE" "$DIST_REPO" "$build_branch" "$dist_branch" "$title" "$body"
     set_dist_pr "$line" "$PR_URL"
+    finish_build "$dist_branch" "$build_branch" "$PR_URL" "$title"
     return 0
   fi
 
@@ -497,24 +526,28 @@ The matching \`$DIST_LTS\` build is in #${DIST_PR_LTS##*/}."
 
   publish "$dwt" "$DIST_REMOTE" "$DIST_REPO" "$build_branch" "$dist_branch" "$title" "$body"
   set_dist_pr "$line" "$PR_URL"
+  finish_build "$dist_branch" "$build_branch" "$PR_URL" "$title"
+}
+
+# finish_build <dist branch> <build branch> <PR url> <title>
+finish_build() {
+  supersede_builds "$1" "$2" "$3"
+  if $MERGE_PRS && [ -n "$3" ]; then
+    merge_pr "$3" squash "$4 (#${3##*/})" "$DIST_DIR" "$DIST_REMOTE"
+  fi
 }
 
 # ─── Phase 3: dist rc-lts → rc ────────────────────────────────────────────────
+# Pushed to rc directly, as a merge commit and without a PR: a squash would
+# drop rc-lts from rc's history, and every later forward would conflict again.
 phase_forward() {
   info "Phase 3: dist $DIST_LTS → $DIST_RC"
+  # The build phase may have just merged PRs into both branches.
+  git -C "$DIST_DIR" fetch -q "$DIST_REMOTE"
   local src="$DIST_REMOTE/$DIST_LTS" dst="$DIST_REMOTE/$DIST_RC"
   if git -C "$DIST_DIR" merge-base --is-ancestor "$src" "$dst"; then
     success "$DIST_RC already contains $DIST_LTS — skipping"
     return 0
-  fi
-  local branch="merge/rc-lts-into-rc-$(date +%Y%m%d)" existing
-  existing=$(open_pr_url "$DIST_REPO" "$DIST_RC" "merge/rc-lts-into-rc-")
-  if [ -n "$existing" ]; then
-    success "Already open: $existing"
-    return 0
-  fi
-  if remote_has_branch "$DIST_DIR" "$DIST_REMOTE" "$branch"; then
-    branch="$branch-$(date +%H%M)"
   fi
   local wt="$TMP_ROOT/forward"
   add_worktree "$DIST_DIR" "$wt" --detach "$dst"
@@ -527,13 +560,13 @@ phase_forward() {
     wait_for_conflicts "$wt" "git add"
   fi
   # rc-lts build commits only touch the files rc keeps, so after a build the
-  # merge often changes nothing. A PR for that would only move history.
+  # merge often changes nothing; skip it rather than add an empty merge.
   if git -C "$wt" diff --cached --quiet "$dst"; then
     git -C "$wt" merge --abort 2>/dev/null || true
     success "Nothing to forward: $DIST_LTS only has changes to the build files, which $DIST_RC keeps — skipping"
     return 0
   fi
-  git -C "$wt" commit -q --no-edit -m "Merge $DIST_LTS into $DIST_RC"
+  git -C "$wt" commit -q --no-edit -m "Merge $DIST_LTS into $DIST_RC (keep $DIST_RC build files)"
 
   local unexpected
   unexpected=$(git -C "$wt" diff --name-only "$src" HEAD |
@@ -541,11 +574,18 @@ phase_forward() {
   [ -z "$unexpected" ] || { fail "Unexpected differences from $DIST_LTS:"; printf '%s\n' "$unexpected" | sed 's/^/    /'; die "Make $DIST_RC match $DIST_LTS outside the build files and the dashboard (see the dist CONTRIBUTING.md)"; }
   git -C "$wt" diff --quiet "$dst" HEAD -- "resources/$JS_FILE" "sbom/$SBOM_FILE" ||
     die "The merge changed $DIST_RC's build files"
-  success "Merged; $DIST_RC keeps its own build files"
+  success "Merged; $DIST_RC keeps its own build files. Changes:"
+  git -C "$wt" diff --stat "$dst" HEAD | sed 's/^/    /'
 
-  local body
-  body="Merge-forward of \`$DIST_LTS\` into \`$DIST_RC\`. \`resources/$JS_FILE\` and \`sbom/$SBOM_FILE\` keep \`$DIST_RC\`'s copies (CONTRIBUTING.md). Only the allowed files differ from \`$DIST_LTS\`."
-  publish "$wt" "$DIST_REMOTE" "$DIST_REPO" "$branch" "$DIST_RC" "Merge $DIST_LTS into $DIST_RC" "$body"
+  if $DRY_RUN; then
+    dry "git push $DIST_REMOTE HEAD:refs/heads/$DIST_RC"
+    return 0
+  fi
+  confirm "Push the merge commit straight to dist $DIST_RC (no PR)?"
+  git -C "$wt" push -q "$DIST_REMOTE" "HEAD:refs/heads/$DIST_RC" ||
+    die "Push to $DIST_RC was rejected (did it move meanwhile?). Re-run with --forward-only"
+  FORWARD_SHA=$(git -C "$wt" rev-parse --short=7 HEAD)
+  success "Pushed $FORWARD_SHA to $DIST_RC"
 }
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
@@ -564,8 +604,8 @@ fi
 
 if $DO_SYNC; then
   phase_sync
-  if $MERGE_SYNC_PR; then
-    merge_sync_pr
+  if $MERGE_PRS && [ -n "$SYNC_PR_URL" ]; then
+    merge_pr "$SYNC_PR_URL" merge "Merge master into $RC_BRANCH (#${SYNC_PR_URL##*/})" "$SRC_DIR" "$REMOTE"
   fi
 fi
 
@@ -582,3 +622,4 @@ info "Done"
 [ -z "$SYNC_PR_URL" ] || echo "  sync PR:     $SYNC_PR_URL"
 [ -z "$DIST_PR_LTS" ] || echo "  dist $DIST_LTS: $DIST_PR_LTS"
 [ -z "$DIST_PR_RC" ]  || echo "  dist $DIST_RC:     $DIST_PR_RC"
+[ -z "$FORWARD_SHA" ] || echo "  forward:     $FORWARD_SHA pushed to dist $DIST_RC"
