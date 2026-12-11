@@ -70,7 +70,7 @@ export abstract class RestBasicConfigAbstract<BasicConfig>
   }
 
   protected updateDefaultUrl({ host, port, SSL }: RestServerConfig): void {
-    this.defaultRequestUrl = host && port ? `${SSL ? 'https' : 'http'}//${host}:${port}/` : document.location.origin;
+    this.defaultRequestUrl = host && port ? `${SSL ? 'https' : 'http'}://${host}:${port}/` : document.location.origin;
   }
 
   writeValue(basicConfig: BasicConfig): void {
