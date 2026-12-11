@@ -258,6 +258,9 @@ export class GatewayLogsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   updateLogFilter(): void {
+    if (this.selectedLogLevel !== this.logLevelControl.value) {
+      this.paginator.firstPage();
+    }
     this.selectedLogLevel = this.logLevelControl.value;
     this.logFilterAction.name = this.logFilterDisplayValue;
     this.ctx.updateWidgetParams();
@@ -333,6 +336,10 @@ export class GatewayLogsComponent implements OnInit, AfterViewInit, OnDestroy {
       datasources: [datasource],
       useDashboardTimewindow: false,
       timeWindowConfig,
+      onTimewindowChangeFunction: timewindow => {
+        this.paginator.firstPage();
+        return timewindow;
+      },
       callbacks: {
         onDataUpdated: subscription => this.ctx.ngZone.run(() => this.updateData(subscription))
       }
