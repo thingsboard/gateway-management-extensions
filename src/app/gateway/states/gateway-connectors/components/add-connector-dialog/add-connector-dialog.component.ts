@@ -120,7 +120,7 @@ export class AddConnectorDialogComponent
   }
 
   helpLinkId(): string {
-    return helpBaseUrl + '/docs/iot-gateway/configuration/';
+    return helpBaseUrl + '/docs/iot-gateway/connectors/';
   }
 
   cancel(): void {
