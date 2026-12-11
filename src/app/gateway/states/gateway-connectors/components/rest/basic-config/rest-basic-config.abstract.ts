@@ -70,10 +70,12 @@ export abstract class RestBasicConfigAbstract<BasicConfig>
   }
 
   protected updateDefaultUrl({ host, port, SSL }: RestServerConfig): void {
-    this.defaultRequestUrl = host && port ? `${SSL ? 'https' : 'http'}//${host}:${port}/` : document.location.origin;
+    this.defaultRequestUrl = host && port ? `${SSL ? 'https' : 'http'}://${host}:${port}/` : document.location.origin;
   }
 
   writeValue(basicConfig: BasicConfig): void {
-    this.basicFormGroup.setValue(this.mapConfigToFormValue(basicConfig), { emitEvent: false });
+    const formValue = this.mapConfigToFormValue(basicConfig);
+    this.updateDefaultUrl(formValue.server ?? {} as RestServerConfig);
+    this.basicFormGroup.setValue(formValue, { emitEvent: false });
   }
 }
